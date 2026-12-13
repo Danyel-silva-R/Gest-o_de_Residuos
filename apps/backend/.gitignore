@@ -1,0 +1,20 @@
+# Dependencias
+node_modules/
+
+# Build
+dist/
+coverage/
+
+# Variaveis de ambiente: nunca versionar
+.env
+.env.*
+!.env.example
+
+# Bancos locais e dumps
+*.sql
+*.dump
+backups/
+
+# Logs e temporarios
+*.log
+.DS_Store
