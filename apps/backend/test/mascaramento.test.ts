@@ -15,7 +15,7 @@ describe('mascaramento de dados pessoais', () => {
   });
 
   it('esconde e-mail mantendo so a primeira letra e o dominio', () => {
-    expect(mascararEmail('contato: hugo.costa@gmail.com')).toBe('contato: h***@gmail.com');
+    expect(mascararEmail('contato: maria.silva@exemplo.com')).toBe('contato: m***@exemplo.com');
   });
 
   it('esconde telefones com e sem formatacao', () => {
