@@ -8,6 +8,8 @@ export interface OpcoesErro {
   httpStatus: number;
   message: string;
   fieldErrors?: CampoInvalido[];
+  /** Segundos ate o limite liberar; vira o header Retry-After. */
+  retryAfterSegundos?: number;
 }
 
 /** Erro de negocio ou de entrada. O filtro do Express converte no formato padrao. */
@@ -15,13 +17,15 @@ export class ErroAplicacao extends Error {
   readonly code: string;
   readonly httpStatus: number;
   readonly fieldErrors?: CampoInvalido[];
+  readonly retryAfterSegundos?: number;
 
-  constructor({ code, httpStatus, message, fieldErrors }: OpcoesErro) {
+  constructor({ code, httpStatus, message, fieldErrors, retryAfterSegundos }: OpcoesErro) {
     super(message);
     this.name = 'ErroAplicacao';
     this.code = code;
     this.httpStatus = httpStatus;
     this.fieldErrors = fieldErrors;
+    this.retryAfterSegundos = retryAfterSegundos;
   }
 
   static entradaInvalida(fieldErrors: CampoInvalido[], message = 'Dados invalidos.') {
@@ -44,7 +48,15 @@ export class ErroAplicacao extends Error {
     return new ErroAplicacao({ code, httpStatus: 409, message });
   }
 
-  static limiteExcedido(message = 'Muitas tentativas. Aguarde um instante.') {
-    return new ErroAplicacao({ code: 'LimiteExcedido', httpStatus: 429, message });
+  static limiteExcedido(
+    message = 'Muitas tentativas. Aguarde um instante.',
+    retryAfterSegundos = 60,
+  ) {
+    return new ErroAplicacao({
+      code: 'LimiteExcedido',
+      httpStatus: 429,
+      message,
+      retryAfterSegundos,
+    });
   }
 }

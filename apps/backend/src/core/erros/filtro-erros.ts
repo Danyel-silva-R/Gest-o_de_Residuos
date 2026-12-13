@@ -14,6 +14,9 @@ export const rotaNaoEncontrada: RequestHandler = (req, res) => {
 
 export const filtroErros: ErrorRequestHandler = (erro, req, res, _next) => {
   if (erro instanceof ErroAplicacao) {
+    if (erro.httpStatus === 429) {
+      res.setHeader('Retry-After', String(erro.retryAfterSegundos ?? 60));
+    }
     res.status(erro.httpStatus).json({
       code: erro.code,
       message: erro.message,

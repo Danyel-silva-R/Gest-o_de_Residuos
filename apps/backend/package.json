@@ -10,7 +10,7 @@
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit",
     "test": "jest --runInBand",
-    "test:integracao": "jest --runInBand --testPathPatterns=integracao",
+    "test:integracao": "jest --runInBand --config jest.integracao.config.js",
     "test:e2e": "jest --runInBand --config test/jest-e2e.json",
     "test:cov": "jest --coverage --runInBand",
     "lint": "eslint .",
@@ -19,17 +19,19 @@
     "verificar-segredos": "python scripts/verificar_segredos.py",
     "migration:gerar": "tsx ./node_modules/typeorm/cli.js migration:generate -d src/db/data-source.ts",
     "migration:rodar": "tsx ./node_modules/typeorm/cli.js migration:run -d src/db/data-source.ts",
-    "migration:desfazer": "tsx ./node_modules/typeorm/cli.js migration:revert -d src/db/data-source.ts"
+    "migration:desfazer": "tsx ./node_modules/typeorm/cli.js migration:revert -d src/db/data-source.ts",
+    "criar-admin": "tsx scripts/criar-admin.ts"
   },
   "engines": {
     "node": ">=20"
   },
   "dependencies": {
+    "argon2": "^0.45.3",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
-    "pg": "^8.23.1",
+    "pg": "^8.16.3",
     "pino": "^10.4.0",
     "reflect-metadata": "^0.2.2",
     "typeorm": "~0.3.31",

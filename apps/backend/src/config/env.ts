@@ -18,7 +18,12 @@ const esquemaEnv = z.object({
   CSRF_SEGREDO: z.string().min(8).default('desenvolvimento-somente'),
   CORS_ORIGINS: z.string().default('http://localhost:3000'),
   LOGIN_MAX_TENTATIVAS: z.coerce.number().int().positive().default(5),
+  LOGIN_JANELA_MINUTOS: z.coerce.number().int().positive().default(5),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
+  RECUPERACAO_EXPIRA_MINUTOS: z.coerce.number().int().positive().default(30),
+  ARGON2_MEMORIA_KIB: z.coerce.number().int().min(8192).default(65536),
+  ARGON2_ITERACOES: z.coerce.number().int().min(1).default(3),
+  ARGON2_PARALELISMO: z.coerce.number().int().min(1).default(1),
 });
 
 export interface Ambiente {
@@ -31,7 +36,10 @@ export interface Ambiente {
   csrfSegredo: string;
   corsOrigins: string[];
   loginMaxTentativas: number;
+  loginJanelaMinutos: number;
   logLevel: 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace';
+  recuperacaoExpiraMinutos: number;
+  argon2: { memoriaKib: number; iteracoes: number; paralelismo: number };
 }
 
 let cache: Ambiente | null = null;
@@ -69,7 +77,14 @@ export function carregarEnv(fonte: NodeJS.ProcessEnv = process.env): Ambiente {
     csrfSegredo: v.CSRF_SEGREDO,
     corsOrigins,
     loginMaxTentativas: v.LOGIN_MAX_TENTATIVAS,
+    loginJanelaMinutos: v.LOGIN_JANELA_MINUTOS,
     logLevel: v.LOG_LEVEL,
+    recuperacaoExpiraMinutos: v.RECUPERACAO_EXPIRA_MINUTOS,
+    argon2: {
+      memoriaKib: v.ARGON2_MEMORIA_KIB,
+      iteracoes: v.ARGON2_ITERACOES,
+      paralelismo: v.ARGON2_PARALELISMO,
+    },
   };
 }
 
