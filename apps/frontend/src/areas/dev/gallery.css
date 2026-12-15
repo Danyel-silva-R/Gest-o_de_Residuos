@@ -1,0 +1,131 @@
+.gallery {
+  font-size: var(--text-body);
+}
+.gallery h2,
+.kicker {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+.gallery h2 {
+  margin-bottom: 1.25rem;
+}
+.gallery h2 svg,
+.kicker {
+  color: var(--primary);
+}
+.kicker {
+  font-size: var(--text-caption);
+  letter-spacing: 0.12em;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+.gallery h3 {
+  margin: 1.5rem 0 0.75rem;
+}
+.gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr));
+  gap: 1.25rem;
+  margin-top: 2rem;
+}
+.gallery section {
+  min-width: 0;
+  padding: clamp(1rem, 2vw, 1.5rem);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-panel);
+}
+.gallery code {
+  display: block;
+  color: var(--muted-foreground);
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+}
+.swatches,
+.states {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.75rem), 1fr));
+  gap: 1rem 0.75rem;
+}
+.swatch {
+  height: 3.25rem;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  margin-bottom: 0.5rem;
+}
+.states span {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 0.5rem;
+  align-items: center;
+}
+.states code {
+  grid-column: 2;
+}
+.states i {
+  width: 0.875rem;
+  height: 0.875rem;
+  border-radius: var(--radius-circle);
+}
+.sample {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem;
+  border-top: 1px solid var(--border);
+  padding: 0.625rem 0;
+}
+.sample:first-of-type {
+  border: none;
+}
+.demo-field {
+  display: block;
+  width: 100%;
+  margin-top: 0.75rem;
+  border: 1px solid var(--input);
+  padding: 0.625rem 0.75rem;
+  border-radius: var(--radius-lg);
+  font-size: 1rem;
+}
+.ruler,
+.shapes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: end;
+  justify-content: space-between;
+  text-align: center;
+}
+.ruler div div,
+.shapes div div {
+  width: 1.25rem;
+  border-radius: var(--radius-sm);
+  background: var(--primary);
+  margin-bottom: 0.5rem;
+}
+.shapes div div {
+  width: 3rem;
+  height: 3rem;
+  background: var(--primary-subtle);
+  border: 2px solid var(--primary);
+}
+
+@media (max-width: 32rem) {
+  .gallery h1 {
+    font-size: var(--text-page);
+  }
+  .gallery section {
+    padding: 16px;
+  }
+  .gallery h2 {
+    display: block;
+  }
+  .gallery h2 svg {
+    display: inline-block;
+    vertical-align: middle;
+    margin-right: 0.5rem;
+  }
+}
