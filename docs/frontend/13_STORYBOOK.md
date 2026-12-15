@@ -28,3 +28,11 @@ Mantenha stories fora do src. Exponha exemplos sem dados reais e com nomes está
 ## Diagnóstico HTTP
 
 Em HTTP/Diagnóstico há exemplos de carregamento, conexão indisponível, resposta inválida e sucesso. A tentativa manual troca o estado local sem consultar a API.
+
+## Acesso
+
+A categoria Auth contém [fluxos e estados](25_AUTH_USER_FLOWS.md) isolados em memória. Use somente dados fictícios. A validação local não inicia sessão ou envia e-mail.
+
+## Citizen
+
+Abra Citizen → Fluxo Completo para simular um pedido sem transmissão. Os [fluxos do cidadão](30_CITIZEN_USER_FLOWS.md) usam municípios fictícios e os dados são descartados ao recarregar. O roteiro não depende do MSW.

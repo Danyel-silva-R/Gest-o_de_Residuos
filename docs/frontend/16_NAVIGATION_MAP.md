@@ -9,7 +9,8 @@ O roteador em src/app/router/routes.tsx determina o que é montado. Os links do 
 | / | Portal público, apresentação e orientações |
 | /#servicos | Âncora para os três serviços planejados e aviso de indisponibilidade |
 | /#atendimento | Âncora com orientações de acesso |
-| /login e /cadastro | Páginas de aviso com retorno ao início, sem formulários funcionais |
+| /login e /cadastro | Entrada e cadastro de cidadão, com envio desativado |
+| /recuperar-senha e /redefinir-senha | Recuperação e nova senha desativadas, sem leitura de tokens |
 | /cidadao | Aviso de acesso bloqueado |
 | /secretaria/:municipio | Aviso de acesso bloqueado para todo identificador |
 | /plataforma | Aviso de acesso bloqueado |
@@ -19,7 +20,7 @@ O roteador em src/app/router/routes.tsx determina o que é montado. Os links do 
 
 ## Destinos planejados
 
-A configuração em src/app/layouts/navigation.ts agrupa identificador, texto, ícone, grupo e disponibilidade. Todos os itens privados permanecem com available igual a false. Não foram inventadas URLs filhas. Os identificadores servem para seleção local e não são contratos de rota. O estado visual usa aria-current="page" e destaque de peso ou contorno.
+A configuração em src/app/layouts/navigation.ts agrupa identificador, texto, ícone, grupo e disponibilidade. Todos os itens privados permanecem com available igual a false. Os [oito caminhos propostos do cidadão](30_CITIZEN_USER_FLOWS.md) existem apenas no roteador em memória da prévia. Os identificadores servem para seleção local e não são contratos de rota. O estado visual usa aria-current="page" e destaque de peso ou contorno.
 
 | Ambiente | Grupo | Destinos |
 |---|---|---|

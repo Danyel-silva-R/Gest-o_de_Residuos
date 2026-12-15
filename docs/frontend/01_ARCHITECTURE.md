@@ -9,8 +9,9 @@ src/main.tsx monta StrictMode e o roteador do navegador. AppProviders envolve a 
 | Caminho | Layout | Comportamento atual |
 |---|---|---|
 | / | PublicLayout | Apresentação, serviços previstos e orientações de acesso |
-| /login | PublicLayout | Aviso de autenticação indisponível |
-| /cadastro | PublicLayout | Aviso de cadastro indisponível |
+| /login | AuthLayout | Formulário de entrada indisponível |
+| /cadastro | AuthLayout | Cadastro público de cidadão desativado |
+| /recuperar-senha e /redefinir-senha | AuthLayout | [Interfaces de recuperação](24_AUTH_UI_ARCHITECTURE.md) sem envio ou token |
 | /cidadao | RestrictedPage | Bloqueio |
 | /secretaria/:municipio | RestrictedPage | Bloqueio para qualquer município |
 | /plataforma | RestrictedPage | Bloqueio |
@@ -25,3 +26,7 @@ ThemeProvider e AccessibilityProvider já envolvem os provedores de dados e nave
 A [biblioteca de componentes](11_COMPONENT_LIBRARY.md) reside em src/shared/ui. O [Storybook](13_STORYBOOK.md) tem build próprio e usa os mesmos provedores em prévia.
 
 A origem não contém prefixo. [GET /health](../audit/02_API_CONTRACTS.md) é o diagnóstico na raiz. O prefixo api/v1 fica reservado aos contratos de negócio que vierem a ser confirmados. Apenas /dev/api consulta a saúde em desenvolvimento. Consulte a [infraestrutura HTTP](19_API_INFRASTRUCTURE.md).
+
+## Portal do cidadão
+
+O [módulo de apresentação](29_CITIZEN_PORTAL_ARCHITECTURE.md) é montado apenas no catálogo e nos testes. A aplicação mantém o bloqueio e não importa as telas privadas.

@@ -15,6 +15,9 @@ Todos os caminhos abaixo são relativos a apps/frontend.
 | src/app/layouts/AdministrativeShell.tsx e Identity.tsx | Estrutura comum, identidade, perfil e navegação responsiva |
 | src/app/layouts/navigation.ts, publicLinks.ts e layouts.css | Itens planejados, links públicos e apresentação |
 | src/areas/public/pages.tsx e CityScene.tsx | Apresentação pública, ilustração e mensagens |
+| src/app/layouts/AuthLayout.tsx e auth.css | Composição e responsividade das telas de acesso |
+| src/areas/auth | AuthForm, conteúdo e validações locais |
+| stories/Auth.stories.tsx | Demonstrações de acesso sem integração |
 | stories/Layouts.stories.tsx | Prévia de layouts isolada da aplicação |
 | tests/layouts.test.tsx e tests/browser/layouts.spec.ts | Navegação, foco, layouts, axe e regressão |
 | src/shared/config/environment.ts, src/vite-env.d.ts, .env.example | Origem pública validada e tipos |
@@ -33,4 +36,4 @@ Todos os caminhos abaixo são relativos a apps/frontend.
 | package.json, package-lock.json, .gitignore | Scripts, versões e exclusões locais |
 | README.md, AGENTS.md | Uso e instruções locais |
 
-A estrutura acompanha o uso. As pastas de áreas internas surgirão quando houver conteúdo além do bloqueio. Reservar features para capacidades de negócio e shared para recursos compartilhados, como api, hooks e types. Criar public e src/assets apenas com ativos reais. Dependências, dist e coverage são locais e ignorados.
+A estrutura acompanha o uso. src/areas/citizen contém os modelos e componentes do cidadão. stories/citizen concentra fixtures e navegação em memória. stories/Citizen.stories.tsx registra os exemplos. Reservar features para capacidades de negócio e shared para recursos compartilhados, como api, hooks e types. Criar public e src/assets apenas com ativos reais. Dependências, dist e coverage são locais e ignorados.

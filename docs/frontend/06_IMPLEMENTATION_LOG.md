@@ -53,3 +53,15 @@ Os oito comandos de validação passaram, com 37 testes Vitest e 24 Playwright. 
 ## Etapa 06 · Integração HTTP · 15/12/2026
 
 Reauditado o NestJS. GET /health é o único endpoint registrado. Implementados o [cliente HTTP](19_API_INFRASTRUCTURE.md), o [contrato](20_API_CONTRACTS.md), os cenários [MSW](21_MOCK_SERVICE_WORKER.md), a [política de consultas](22_QUERY_AND_CACHE.md) e /dev/api. A [validação](23_API_VALIDATION.md) inclui 59 testes Vitest, 29 Playwright e oito capturas simuladas. A conexão real foi recusada. Autenticação, autorização e contexto multi-tenant aguardam aprovação e contratos.
+
+## Etapa 07.1 · Interfaces de acesso · 15/12/2026
+
+Implementados [AuthLayout e formulários](24_AUTH_UI_ARCHITECTURE.md) de entrada, cadastro, recuperação e redefinição. Os campos públicos estão desativados. A [validação local](26_AUTH_FORM_VALIDATION.md) é exercitada no catálogo e na suíte. Nenhuma sessão, operação HTTP ou permissão foi criada.
+
+Os oito comandos passaram com 70 testes Vitest, 36 Playwright e 72 stories. Consulte [evidências e limitações](28_AUTH_UI_VALIDATION.md). Os [contratos](27_AUTH_INTEGRATION_PENDING.md) continuam pendentes. A etapa 07.2 aguarda aprovação.
+
+## Etapa 08.1 · Portal do cidadão · 15/12/2026
+
+Implementadas oito [interfaces de apresentação](29_CITIZEN_PORTAL_ARCHITECTURE.md) em navegação de demonstração no Storybook. Há [fluxo de revisão](30_CITIZEN_USER_FLOWS.md), filtros, cronograma, linha do tempo, ações e perfil de leitura. As [regras municipais](32_CITIZEN_BUSINESS_RULES.md) permanecem sujeitas à validação do servidor.
+
+Os oito comandos foram aprovados. A [validação](34_CITIZEN_UI_VALIDATION.md) registra 86 testes Vitest, 48 Playwright, 96 stories e 29 imagens de demonstração. As rotas públicas e o back-end não foram alterados. Integração e Secretaria aguardam aprovação.

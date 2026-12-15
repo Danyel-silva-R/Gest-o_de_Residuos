@@ -2,13 +2,14 @@
 
 O código pertence ao pacote apps/frontend. A integração shadcn/ui segue o modelo de código local com components.json (new-york, TypeScript, CSS variables, Lucide e aliases @/). Não se executou inicialização automática sobre os temas. As adaptações locais usam Radix UI quando é necessário coordenar foco, portais ou navegação, HTML nativo para controles convencionais, CVA para variantes e cn para classes. O catálogo de referência está em [Storybook](13_STORYBOOK.md).
 
-## Inventário de 29 componentes
+## Inventário de 30 componentes
 
 Importe pelo caminho correspondente em @/shared/ui, sem dependências de áreas funcionais. Os campos aceitam atributos HTML compatíveis e usam o ref nativo do React 19 quando encaminhado.
 
 | Arquivo | Exportações | Contrato |
 |---|---|---|
 | primitives/button | Button, IconButton | children, atributos de button, variant, size e loading. IconButton exige label e usa size icon. Tipo padrão button. |
+| forms/PasswordInput | PasswordInput | Reutiliza Input com endAction para exibir ou ocultar a senha. Exige current-password ou new-password em autoComplete. |
 | forms/fields | Label, Input, Textarea, Select | Label aceita htmlFor. Os outros exigem label e aceitam description e error. Select usa option nativo e opção inicial para instrução. |
 | forms/fields | Checkbox, Switch | Mesmas mensagens, checked ou defaultChecked, onChange, disabled, required. Switch tem papel switch. |
 | forms/fields | RadioGroup | name único e options com value, label e disabled opcional. value ou defaultValue, onChange, label, description, error, disabled e required. |

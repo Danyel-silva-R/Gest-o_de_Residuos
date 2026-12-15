@@ -1,0 +1,161 @@
+.cp-stack,
+.cp-fields,
+.cp-grid,
+.cp-shortcuts,
+.cp-facts {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+}
+.cp-stack > *,
+.cp-grid > *,
+.cp-fields > *,
+.cp-row > *,
+.cp-hero > * {
+  min-width: 0;
+}
+.cp-stack h2 {
+  font-size: var(--text-card);
+  font-weight: 650;
+  letter-spacing: -0.025em;
+}
+.cp-stack h3,
+.cp-facts dt,
+.cp-timeline small {
+  font-size: var(--text-caption);
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+.cp-facts {
+  gap: 0.8rem;
+}
+.cp-facts dd {
+  white-space: pre-wrap;
+}
+.cp-row,
+.cp-hero {
+  display: flex;
+  gap: 0.8rem;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.cp-hero {
+  padding: clamp(16px, 3vw, 36px);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--primary-subtle) 75%, var(--surface));
+  border: 1px solid var(--border);
+}
+.cp-hero h1 {
+  font-size: clamp(1.5rem, 3vw, 2.25rem);
+  font-weight: 650;
+  letter-spacing: -0.04em;
+  line-height: 1.2;
+  margin: 0.5rem 0;
+}
+.cp-shortcuts button {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 1rem;
+  border-radius: 12px;
+  text-align: left;
+  font-weight: 600;
+  min-width: 0;
+  cursor: pointer;
+}
+.cp-shortcuts button:hover {
+  border-color: var(--primary);
+  text-decoration: underline;
+}
+.cp-shortcuts svg {
+  color: var(--primary);
+}
+.cp-stack .cp-grid .cp-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+.cp-timeline li {
+  display: flex;
+  gap: 1rem;
+  position: relative;
+  padding-bottom: 1.75rem;
+}
+.cp-timeline li:not(:last-child):before {
+  content: '';
+  position: absolute;
+  top: 26px;
+  bottom: 3px;
+  left: 11px;
+  border-left: 2px solid var(--border);
+}
+.cp-timeline svg,
+.cp-hero svg {
+  flex: none;
+  color: var(--primary);
+}
+.cp-hero button svg {
+  color: inherit;
+}
+.cp-timeline li[aria-current] {
+  color: var(--primary);
+}
+.cp-wizard {
+  max-width: 52rem;
+  margin-inline: auto;
+}
+.cp-fields :is(input, select, textarea) {
+  max-width: 100%;
+  min-width: 0;
+}
+.cp-stack [data-slot='button'],
+.cp-grid [data-slot='button'] {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.cp-notice {
+  padding: 10px 14px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  text-align: center;
+  font-weight: 600;
+}
+@media (min-width: 720px) {
+  .cp-grid,
+  .cp-fields,
+  .cp-shortcuts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cp-fields {
+    align-items: start;
+  }
+  .cp-grid {
+    gap: 1.5rem;
+    align-items: start;
+  }
+}
+@media (min-width: 1100px) {
+  .cp-shortcuts {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+:root:is([data-scale='150'], [data-scale='200']) :is(.cp-grid, .cp-fields, .cp-shortcuts) {
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (max-width: 520px) {
+  .cp-shortcuts {
+    gap: 0.5rem;
+  }
+  .cp-shortcuts button {
+    padding: 12px;
+  }
+  .cp-stack [data-slot='card'],
+  .cp-grid [data-slot='card'],
+  .cp-wizard [data-slot='card'] {
+    padding: 14px;
+  }
+}

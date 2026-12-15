@@ -59,16 +59,31 @@ function FieldFrame({
   );
 }
 export function Input({
+  endAction,
   label,
   description,
   error,
   className,
   ...props
-}: Field & ComponentProps<'input'>) {
+}: Field & ComponentProps<'input'> & { endAction?: ReactNode }) {
   const field = useField({ ...props, label, description, error });
+  const input = (
+    <input
+      {...props}
+      {...field.props}
+      className={cn(fieldClass, endAction && 'pr-14', className)}
+    />
+  );
   return (
     <FieldFrame field={field}>
-      <input {...props} {...field.props} className={cn(fieldClass, className)} />
+      {endAction ? (
+        <div className="relative min-w-0">
+          {input}
+          <div className="absolute inset-y-0 right-0 flex items-center">{endAction}</div>
+        </div>
+      ) : (
+        input
+      )}
     </FieldFrame>
   );
 }

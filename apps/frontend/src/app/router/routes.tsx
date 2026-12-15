@@ -1,3 +1,5 @@
+import { AuthLayout } from '@/app/layouts/AuthLayout';
+import { AuthForm } from '@/areas/auth/AuthForm';
 import { Outlet, type RouteObject } from 'react-router';
 
 import { RestrictedPage } from '@/app/layouts/PageFrame';
@@ -33,14 +35,6 @@ export const routes: RouteObject[] = [
               ]
             : []),
           {
-            path: '/login',
-            element: <Notice title="Entrar" message="A autenticação ainda não está disponível." />,
-          },
-          {
-            path: '/cadastro',
-            element: <Notice title="Criar conta" message="O cadastro ainda não está disponível." />,
-          },
-          {
             path: '*',
             element: (
               <Notice
@@ -49,6 +43,15 @@ export const routes: RouteObject[] = [
               />
             ),
           },
+        ],
+      },
+      {
+        element: <AuthLayout />,
+        children: [
+          { path: '/login', element: <AuthForm key="login" screen="login" /> },
+          { path: '/cadastro', element: <AuthForm key="signup" screen="signup" /> },
+          { path: '/recuperar-senha', element: <AuthForm key="recovery" screen="recovery" /> },
+          { path: '/redefinir-senha', element: <AuthForm key="reset" screen="reset" /> },
         ],
       },
       // Apenas avisos públicos. Os layouts internos não são importados pelo roteador.

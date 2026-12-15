@@ -23,3 +23,7 @@ Os avisos de acesso bloqueado usam RestrictedPage, sem cabeçalho de uma sessão
 Somente stories/Layouts.stories.tsx fornece um município fictício, identidade demonstrativa e navegação de prévia. Ali o estado React muda textos e a seleção local. Esses dados não são importados pelo roteador de produção. As preferências do catálogo usam as mesmas instâncias de componentes e o modo preview dos provedores, sem gravar no armazenamento da aplicação.
 
 O início público usa a ilustração vetorial decorativa CityScene, criada para a plataforma. O conteúdo explica o uso previsto sem associar serviços a municípios, prazos ou regras específicas. O desenho é dispensável para a compreensão e fica oculto em cores forçadas.
+
+## Ampliação da prévia do cidadão
+
+CitizenLayout permanece com quatro itens principais. A [composição da etapa 08.1](29_CITIZEN_PORTAL_ARCHITECTURE.md) fornece conteúdo e navegação via propriedades no Storybook.
