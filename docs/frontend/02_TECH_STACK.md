@@ -46,4 +46,4 @@ React Router concentra rotas e limites de erro. TanStack Query fornece o cliente
 
 Vitest e jsdom executam os testes de interação da Testing Library. axe-core cobre seis regras estruturais no portal. ESLint 10 aplica regras de TypeScript, hooks e imports. Prettier segue o padrão de LF, aspas simples e largura 100 observado no back-end.
 
-**Adiados até uso real** — TanStack Table, React Hook Form, Zod e Recharts nas funcionalidades respectivas. MSW quando houver simulações contratuais. A suíte Playwright usa Chromium e axe. A fonte Inter é local.
+**Adiados até uso real** — TanStack Table, React Hook Form, Zod e Recharts nas funcionalidades respectivas. MSW 2.15.0 fornece simulação em desenvolvimento e testes. A suíte Playwright usa Chromium e axe. A fonte Inter é local.

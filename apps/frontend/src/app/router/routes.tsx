@@ -19,6 +19,12 @@ export const routes: RouteObject[] = [
           ...(import.meta.env.DEV
             ? [
                 {
+                  path: '/dev/api',
+                  lazy: async () => ({
+                    Component: (await import('@/areas/dev/ApiDiagnostic')).ApiDiagnostic,
+                  }),
+                },
+                {
                   path: '/dev/design-system',
                   lazy: async () => ({
                     Component: (await import('@/areas/dev/DesignSystem')).DesignSystem,

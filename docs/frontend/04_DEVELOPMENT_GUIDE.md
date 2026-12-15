@@ -12,7 +12,7 @@ Na cópia onde as dependências já estão instaladas, basta npm run dev. Abra a
 
 ## Ambiente
 
-A única configuração pública própria é VITE_API_BASE_URL. A ausência usa http://localhost:3001. Para mudar, crie .env.local neste pacote seguindo .env.example e reinicie o Vite. Use apenas origem HTTP(S), sem caminho de API, consulta, fragmento ou credenciais. Valor inválido exibe a tela de falha. Variáveis expostas pelo Vite são públicas. Não copie configurações privadas do servidor.
+VITE_ENABLE_MOCKS controla a [simulação local](21_MOCK_SERVICE_WORKER.md) em /dev/api e começa em false. Reserve as portas 5191, 5192, 5193 e 6006 para Playwright. A origem é definida por VITE_API_BASE_URL. A ausência usa http://localhost:3001. Para mudar, crie .env.local neste pacote seguindo .env.example e reinicie o Vite. Use apenas origem HTTP(S), sem caminho de API, consulta, fragmento ou credenciais. Valor inválido exibe a tela de falha. Variáveis expostas pelo Vite são públicas. Não copie configurações privadas do servidor.
 
 ## Rotina npm
 

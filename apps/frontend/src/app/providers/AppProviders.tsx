@@ -1,10 +1,11 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { environment } from '@/shared/config/environment';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { Component, type ComponentProps, type ReactNode, useState } from 'react';
 import { RouterProvider } from 'react-router';
 
 import { AccessibilityProvider } from '@/shared/accessibility/AccessibilityProvider';
 import { ThemeProvider } from '@/shared/theme/ThemeProvider';
-import { apiOrigin } from '@/shared/config/environment';
+import { createQueryClient } from '@/shared/query/query-client';
 
 export function ErrorPage() {
   return (
@@ -29,8 +30,8 @@ class ErrorBoundary extends Component<{ children: ReactNode }> {
 }
 
 function Providers({ router }: ComponentProps<typeof RouterProvider>) {
-  const [client] = useState(() => new QueryClient());
-  apiOrigin(import.meta.env.VITE_API_BASE_URL);
+  const [client] = useState(createQueryClient);
+  environment();
   return (
     <QueryClientProvider client={client}>
       <RouterProvider router={router} />

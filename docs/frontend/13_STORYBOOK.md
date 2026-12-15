@@ -24,3 +24,7 @@ Acesse Layouts para abrir os quatro ambientes e as estruturas isoladas. As prév
 Com o navegador instalado, rode `npm run build` seguido de `npm run test:e2e`. A configuração inicia a aplicação, o preview e o catálogo. Para repetir só a validação da biblioteca, use `npm run test:e2e -- components.spec.ts`. A inspeção automatizada abre o iframe com playwright=1, passando o addon a execução manual nesta página. O AxeBuilder do Playwright realiza a auditoria sem desativar regras. Dois processos simultâneos de axe no mesmo documento causavam conflito. A inspeção interativa padrão continua automática.
 
 Mantenha stories fora do src. Exponha exemplos sem dados reais e com nomes estáveis. Confira o índice estático e as referências visuais antes de alterar IDs de stories. Consulte [resultados e limitações](14_COMPONENT_VALIDATION.md).
+
+## Diagnóstico HTTP
+
+Em HTTP/Diagnóstico há exemplos de carregamento, conexão indisponível, resposta inválida e sucesso. A tentativa manual troca o estado local sem consultar a API.

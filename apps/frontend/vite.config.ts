@@ -8,6 +8,17 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   plugins: [
     react(),
+    {
+      name: 'local-mock-worker',
+      apply: 'serve',
+      configureServer(server) {
+        server.middlewares.use('/mockServiceWorker.js', (_req, res) => {
+          res.setHeader('Content-Type', 'application/javascript');
+          res.setHeader('Cache-Control', 'no-store');
+          res.end(readFileSync(createRequire(import.meta.url).resolve('msw/mockServiceWorker.js')));
+        });
+      },
+    },
     tailwindcss(),
     {
       name: 'inter-license',

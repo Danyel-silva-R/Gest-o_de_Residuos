@@ -24,4 +24,4 @@ ThemeProvider e AccessibilityProvider já envolvem os provedores de dados e nave
 
 A [biblioteca de componentes](11_COMPONENT_LIBRARY.md) reside em src/shared/ui. O [Storybook](13_STORYBOOK.md) tem build próprio e usa os mesmos provedores em prévia.
 
-A origem não contém prefixo. [GET /health](../audit/02_API_CONTRACTS.md) é o diagnóstico na raiz. O prefixo api/v1 fica reservado aos contratos de negócio que vierem a ser confirmados. Nenhuma requisição é feita hoje.
+A origem não contém prefixo. [GET /health](../audit/02_API_CONTRACTS.md) é o diagnóstico na raiz. O prefixo api/v1 fica reservado aos contratos de negócio que vierem a ser confirmados. Apenas /dev/api consulta a saúde em desenvolvimento. Consulte a [infraestrutura HTTP](19_API_INFRASTRUCTURE.md).

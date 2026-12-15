@@ -71,6 +71,7 @@ test('preview sem galeria ou módulo de demonstração', async ({ page }) => {
 });
 test('teclado, salto, preferências e restauração', async ({ page }) => {
   await page.goto('/');
+  await expect(page.getByRole('main')).toBeVisible();
   await page.keyboard.press('Tab');
   await expect(page.getByText(/Pular para/)).toBeFocused();
   await page.keyboard.press('Enter');

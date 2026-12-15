@@ -5,6 +5,9 @@ Todos os caminhos abaixo são relativos a apps/frontend.
 | Arquivos | Responsabilidade |
 |---|---|
 | index.html, src/main.tsx | Documento pt-BR, raiz e inicialização |
+| src/shared/api e src/shared/query | Transporte, saúde e políticas de cache |
+| src/mocks | Simulações para desenvolvimento e testes |
+| src/areas/dev/ApiDiagnostic.tsx e HealthPanel.tsx | Consulta e apresentação do diagnóstico |
 | src/app/providers/AppProviders.tsx | Composição de provedores e tratamento de falhas |
 | src/app/router/routes.tsx | Definições usadas pelo navegador e pelos testes |
 | src/app/layouts/PageFrame.tsx | Cabeçalho, link de salto, foco e aviso comum de bloqueio |

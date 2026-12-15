@@ -49,3 +49,7 @@ Aprovados os oito comandos, com 33 testes Vitest e 17 Playwright. Consulte [inve
 Implementados os layouts público, cidadão, municipal e da plataforma, com estrutura administrativa compartilhada. As demonstrações privadas usam navegação em memória no Storybook. Os acessos privados da aplicação continuam bloqueados. Não houve integração HTTP ou alteração do back-end.
 
 Os oito comandos de validação passaram, com 37 testes Vitest e 24 Playwright. Foram adicionadas 11 referências visuais e 14 capturas de documentação. Consulte [arquitetura](15_LAYOUT_ARCHITECTURE.md), [navegação](16_NAVIGATION_MAP.md), [responsividade](17_RESPONSIVE_LAYOUTS.md) e [validação](18_LAYOUT_VALIDATION.md). A próxima etapa depende de aprovação.
+
+## Etapa 06 · Integração HTTP · 15/12/2026
+
+Reauditado o NestJS. GET /health é o único endpoint registrado. Implementados o [cliente HTTP](19_API_INFRASTRUCTURE.md), o [contrato](20_API_CONTRACTS.md), os cenários [MSW](21_MOCK_SERVICE_WORKER.md), a [política de consultas](22_QUERY_AND_CACHE.md) e /dev/api. A [validação](23_API_VALIDATION.md) inclui 59 testes Vitest, 29 Playwright e oito capturas simuladas. A conexão real foi recusada. Autenticação, autorização e contexto multi-tenant aguardam aprovação e contratos.

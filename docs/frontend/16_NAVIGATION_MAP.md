@@ -13,6 +13,7 @@ O roteador em src/app/router/routes.tsx determina o que é montado. Os links do 
 | /cidadao | Aviso de acesso bloqueado |
 | /secretaria/:municipio | Aviso de acesso bloqueado para todo identificador |
 | /plataforma | Aviso de acesso bloqueado |
+| /dev/api | Diagnóstico de saúde exclusivo de desenvolvimento |
 | /dev/design-system | Galeria carregada apenas em desenvolvimento |
 | * | Página não encontrada, inclusive para caminhos filhos sem registro |
 
