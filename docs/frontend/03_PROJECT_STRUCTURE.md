@@ -9,7 +9,11 @@ Todos os caminhos abaixo são relativos a apps/frontend.
 | src/app/router/routes.tsx | Definições usadas pelo navegador e pelos testes |
 | src/app/layouts/PageFrame.tsx | Cabeçalho, link de salto, foco e aviso comum de bloqueio |
 | src/app/layouts/{Public,Citizen,Municipal,Platform}Layout.tsx | Quatro limites independentes de navegação |
-| src/areas/public/pages.tsx | Início e mensagens de desenvolvimento |
+| src/app/layouts/AdministrativeShell.tsx e Identity.tsx | Estrutura comum, identidade, perfil e navegação responsiva |
+| src/app/layouts/navigation.ts, publicLinks.ts e layouts.css | Itens planejados, links públicos e apresentação |
+| src/areas/public/pages.tsx e CityScene.tsx | Apresentação pública, ilustração e mensagens |
+| stories/Layouts.stories.tsx | Prévia de layouts isolada da aplicação |
+| tests/layouts.test.tsx e tests/browser/layouts.spec.ts | Navegação, foco, layouts, axe e regressão |
 | src/shared/config/environment.ts, src/vite-env.d.ts, .env.example | Origem pública validada e tipos |
 | components.json, src/shared/lib/utils.ts | Mapeamento shadcn/ui e cn |
 | src/shared/ui | Primitivas, campos, navegação, apresentações, sobreposições e feedback |

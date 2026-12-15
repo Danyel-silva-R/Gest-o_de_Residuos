@@ -15,6 +15,10 @@ O catálogo usa Storybook 10.6.10, @storybook/react-vite, @storybook/addon-docs 
 
 .storybook/preview.tsx aplica os provedores existentes com valores de prévia. Essas instâncias ignoram a leitura e a gravação em gr.theme e gr.access. Ao trocar controles globais o decorator remonta os provedores. Preferências do dispositivo continuam respeitadas. preview.css trata somente apresentação das amostras. Board.tsx e Sample agrupam exemplos sem introduzir layouts da aplicação.
 
+## Layouts
+
+Acesse Layouts para abrir os quatro ambientes e as estruturas isoladas. As prévias internas usam MemoryRouter, sem sessão. Veja [mapa de navegação](16_NAVIGATION_MAP.md) e [cenários responsivos](17_RESPONSIVE_LAYOUTS.md). A lista de stories é definida em stories/Layouts.stories.tsx.
+
 ## Testes e manutenção
 
 Com o navegador instalado, rode `npm run build` seguido de `npm run test:e2e`. A configuração inicia a aplicação, o preview e o catálogo. Para repetir só a validação da biblioteca, use `npm run test:e2e -- components.spec.ts`. A inspeção automatizada abre o iframe com playwright=1, passando o addon a execução manual nesta página. O AxeBuilder do Playwright realiza a auditoria sem desativar regras. Dois processos simultâneos de axe no mesmo documento causavam conflito. A inspeção interativa padrão continua automática.

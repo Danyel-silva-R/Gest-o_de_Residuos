@@ -148,7 +148,10 @@ export function AdministrativeHeader({
         </IconButton>
         <MobileNavigation {...{ area, active, onNavigate }} />
         <Breadcrumb
-          items={[{ label: item?.group ?? 'Navegação' }, { label: item?.label ?? 'Visão geral' }]}
+          items={[
+            { label: active === 'perfil' ? 'Conta' : (item?.group ?? 'Navegação') },
+            { label: active === 'perfil' ? 'Perfil' : (item?.label ?? 'Visão geral') },
+          ]}
         />
       </div>
       <OrganizationIdentity institution={institution} global={area === 'platform'} />

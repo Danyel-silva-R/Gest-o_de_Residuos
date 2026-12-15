@@ -8,15 +8,15 @@ src/main.tsx monta StrictMode e o roteador do navegador. AppProviders envolve a 
 
 | Caminho | Layout | Comportamento atual |
 |---|---|---|
-| / | PublicLayout | Links para as duas páginas públicas |
+| / | PublicLayout | Apresentação, serviços previstos e orientações de acesso |
 | /login | PublicLayout | Aviso de autenticação indisponível |
 | /cadastro | PublicLayout | Aviso de cadastro indisponível |
-| /cidadao | CitizenLayout | Bloqueio |
-| /secretaria/:municipio | MunicipalLayout | Bloqueio para qualquer município |
-| /plataforma | PlatformLayout | Bloqueio |
+| /cidadao | RestrictedPage | Bloqueio |
+| /secretaria/:municipio | RestrictedPage | Bloqueio para qualquer município |
+| /plataforma | RestrictedPage | Bloqueio |
 | * | PublicLayout | Mensagem de página não encontrada |
 
-Os layouts restritos e a galeria de desenvolvimento em /dev/design-system são carregados sob demanda. A galeria é excluída da produção. Não há rotas filhas privadas, sessão fictícia, parâmetro de demonstração ou consulta a dados protegidos. O bloqueio visual não concede autoridade ao cliente. Antes de expor operações reais, definir autenticação, autorização por operação e validação do vínculo municipal no servidor, conforme [análise de segurança](../audit/04_MULTITENANT_SECURITY.md).
+A galeria em /dev/design-system é carregada sob demanda em desenvolvimento. Os layouts internos são inspecionados apenas no Storybook, sem importação no roteador. Veja [arquitetura dos layouts](15_LAYOUT_ARCHITECTURE.md). Não há rotas filhas privadas, sessão fictícia, parâmetro de demonstração ou consulta a dados protegidos. O bloqueio visual não concede autoridade ao cliente. Antes de expor operações reais, definir autenticação, autorização por operação e validação do vínculo municipal no servidor, conforme [análise de segurança](../audit/04_MULTITENANT_SECURITY.md).
 
 ## Extensão futura
 

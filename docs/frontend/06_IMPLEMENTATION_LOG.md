@@ -43,3 +43,9 @@ Branch main em 48f979a, com apps/frontend e docs sem rastreamento. Mantidos os a
 O teste de Toast passou a validar fechamento por teclado no jsdom, que não oferece hasPointerCapture. A interação por clique foi validada em Chromium. A escala global aceita valores numéricos ou texto. A coordenação do addon e Playwright evita duas execuções simultâneas do axe. Foram corrigidos alinhamento de campos e ordenação de imports.
 
 Aprovados os oito comandos, com 33 testes Vitest e 17 Playwright. Consulte [inventário](11_COMPONENT_LIBRARY.md), [convenções](12_COMPONENT_GUIDELINES.md), [catálogo](13_STORYBOOK.md) e [relatório completo](14_COMPONENT_VALIDATION.md). Layouts definitivos aguardam autorização.
+
+## Etapa 05 · Layouts e navegação · 14/12/2026
+
+Implementados os layouts público, cidadão, municipal e da plataforma, com estrutura administrativa compartilhada. As demonstrações privadas usam navegação em memória no Storybook. Os acessos privados da aplicação continuam bloqueados. Não houve integração HTTP ou alteração do back-end.
+
+Os oito comandos de validação passaram, com 37 testes Vitest e 24 Playwright. Foram adicionadas 11 referências visuais e 14 capturas de documentação. Consulte [arquitetura](15_LAYOUT_ARCHITECTURE.md), [navegação](16_NAVIGATION_MAP.md), [responsividade](17_RESPONSIVE_LAYOUTS.md) e [validação](18_LAYOUT_VALIDATION.md). A próxima etapa depende de aprovação.

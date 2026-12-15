@@ -9,6 +9,7 @@ import {
   Layers,
   LayoutGrid,
   ListOrdered,
+  type LucideIcon,
   MapPin,
   MessagesSquare,
   MonitorCheck,
@@ -19,7 +20,6 @@ import {
   UserRoundCog,
   Users,
   Wrench,
-  type LucideIcon,
 } from 'lucide-react';
 
 export type Destination = {

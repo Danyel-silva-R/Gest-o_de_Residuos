@@ -20,7 +20,7 @@ export function CitizenLayout({
       <SkipLink />
       <header className="site-bar">
         <div className="site-width citizen-bar">
-          <Brand />
+          <Brand linked={false} />
           <OrganizationIdentity institution={institution} />
           <Preferences />
         </div>

@@ -14,12 +14,19 @@ export function SkipLink() {
   );
 }
 
-export function Brand() {
-  return (
-    <Link className="site-brand" to="/">
+export function Brand({ linked = true }: { linked?: boolean }) {
+  const identity = (
+    <>
       <Leaf className="brand" aria-hidden="true" />
       Gestão de Resíduos
+    </>
+  );
+  return linked ? (
+    <Link className="site-brand" to="/">
+      {identity}
     </Link>
+  ) : (
+    <span className="site-brand">{identity}</span>
   );
 }
 
