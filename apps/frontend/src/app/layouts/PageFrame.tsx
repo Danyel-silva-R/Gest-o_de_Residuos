@@ -1,60 +1,95 @@
-import { Leaf } from 'lucide-react';
+import { Leaf, LockKeyhole } from 'lucide-react';
 import { type ReactNode, useEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router';
-
 import { AccessibilityMenu } from '@/shared/accessibility/AccessibilityMenu';
 import { ThemeSwitcher } from '@/shared/theme/ThemeSwitcher';
+import { buttonVariants } from '@/shared/ui/primitives/button';
+import './layouts.css';
 
-export function PageFrame({
-  children,
-  restricted = false,
-}: {
-  children: ReactNode;
-  restricted?: boolean;
-}) {
-  const { pathname } = useLocation();
+export function SkipLink() {
+  return (
+    <a className="skip sr-only focus:not-sr-only" href="#conteudo">
+      Pular para o conteúdo principal
+    </a>
+  );
+}
+
+export function Brand() {
+  return (
+    <Link className="site-brand" to="/">
+      <Leaf className="brand" aria-hidden="true" />
+      Gestão de Resíduos
+    </Link>
+  );
+}
+
+export function Preferences() {
+  return (
+    <div className="preferences">
+      <ThemeSwitcher />
+      <AccessibilityMenu />
+    </div>
+  );
+}
+
+export function PageContainer({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
+  const { pathname, hash } = useLocation();
   const main = useRef<HTMLElement>(null);
   const previous = useRef(pathname);
   useEffect(() => {
-    if (previous.current !== pathname) main.current?.focus();
+    const target = hash && document.getElementById(hash.slice(1));
+    if (target) {
+      target.focus();
+      target.scrollIntoView?.();
+    } else if (previous.current !== pathname) main.current?.focus();
     previous.current = pathname;
-  }, [pathname]);
+  }, [pathname, hash]);
   return (
-    <>
-      <a className="skip sr-only focus:not-sr-only" href="#conteudo">
-        Pular para o conteúdo principal
-      </a>
-      <header className="border-b border-line bg-surface">
-        <div className="wrap flex flex-wrap items-center justify-between gap-3 py-4">
-          <Link
-            to="/"
-            className="flex min-h-11 items-center gap-3 text-card font-semibold tracking-tight"
-          >
-            <Leaf className="brand" aria-hidden="true" /> Gestão de Resíduos
-          </Link>
-          {!restricted && (
-            <div className="tools flex flex-wrap items-center gap-3">
-              <ThemeSwitcher />
-              <AccessibilityMenu />
-            </div>
-          )}
-        </div>
-      </header>
-      <main id="conteudo" ref={main} tabIndex={-1} className="wrap py-10">
-        {children}
-      </main>
-    </>
+    <main id="conteudo" ref={main} tabIndex={-1} className={wide ? 'page-full' : 'page-inner'}>
+      {children}
+    </main>
+  );
+}
+
+export function PageHeader({
+  title,
+  description,
+  eyebrow,
+}: {
+  title: string;
+  description?: string;
+  eyebrow?: string;
+}) {
+  return (
+    <div className="page-heading">
+      {eyebrow && <p className="overline">{eyebrow}</p>}
+      <h1>{title}</h1>
+      {description && <p className="text-muted-foreground">{description}</p>}
+    </div>
   );
 }
 
 export function RestrictedPage({ title }: { title: string }) {
   return (
-    <PageFrame restricted>
-      <h1 className="text-title font-semibold">{title}</h1>
-      <p className="mt-4">Acesso bloqueado. A autenticação ainda não está disponível.</p>
-      <Link to="/" className="mt-6 inline-block font-medium text-primary underline">
-        Voltar ao início
-      </Link>
-    </PageFrame>
+    <div className="site-frame">
+      <SkipLink />
+      <header className="site-bar">
+        <div className="site-width">
+          <Brand />
+        </div>
+      </header>
+      <PageContainer>
+        <div className="notice">
+          <LockKeyhole className="symbol" aria-hidden="true" />
+          <PageHeader
+            title={title}
+            description="Acesso bloqueado. A autenticação ainda não está disponível."
+          />
+          <Link className={buttonVariants()} to="/">
+            Voltar ao início
+          </Link>
+        </div>
+      </PageContainer>
+    </div>
   );
 }

@@ -1,5 +1,4 @@
-import { RestrictedPage } from './PageFrame';
-
-export function PlatformLayout() {
-  return <RestrictedPage title="Administração global" />;
+import { AdministrativeShell, type ShellProps } from './AdministrativeShell';
+export function PlatformLayout(props: ShellProps) {
+  return <AdministrativeShell {...props} area="platform" />;
 }

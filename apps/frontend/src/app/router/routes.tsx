@@ -1,5 +1,7 @@
 import { Outlet, type RouteObject } from 'react-router';
 
+import { RestrictedPage } from '@/app/layouts/PageFrame';
+import { LoadingState } from '@/shared/ui/feedback/feedback';
 import { PublicLayout } from '@/app/layouts/PublicLayout';
 import { ErrorPage } from '@/app/providers/AppProviders';
 import { Home, Notice } from '@/areas/public/pages';
@@ -8,7 +10,7 @@ export const routes: RouteObject[] = [
   {
     element: <Outlet />,
     errorElement: <ErrorPage />,
-    hydrateFallbackElement: <p role="status">Carregando…</p>,
+    hydrateFallbackElement: <LoadingState />,
     children: [
       {
         element: <PublicLayout />,
@@ -43,25 +45,10 @@ export const routes: RouteObject[] = [
           },
         ],
       },
-      // Apenas avisos públicos de bloqueio. Nenhuma rota interna é montada.
-      {
-        path: '/cidadao',
-        lazy: async () => ({
-          Component: (await import('@/app/layouts/CitizenLayout')).CitizenLayout,
-        }),
-      },
-      {
-        path: '/secretaria/:municipio',
-        lazy: async () => ({
-          Component: (await import('@/app/layouts/MunicipalLayout')).MunicipalLayout,
-        }),
-      },
-      {
-        path: '/plataforma',
-        lazy: async () => ({
-          Component: (await import('@/app/layouts/PlatformLayout')).PlatformLayout,
-        }),
-      },
+      // Apenas avisos públicos. Os layouts internos não são importados pelo roteador.
+      { path: '/cidadao', element: <RestrictedPage title="Portal do cidadão" /> },
+      { path: '/secretaria/:municipio', element: <RestrictedPage title="Secretaria Municipal" /> },
+      { path: '/plataforma', element: <RestrictedPage title="Administração global" /> },
     ],
   },
 ];

@@ -63,6 +63,7 @@ const preview: Preview = {
           'Feedback',
           'Overlays',
           'Accessibility',
+          'Layouts',
         ],
       },
     },

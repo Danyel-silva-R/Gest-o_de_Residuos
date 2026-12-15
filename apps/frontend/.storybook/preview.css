@@ -53,3 +53,11 @@ body.sb-show-main {
 .catalog .examples h2 {
   font-size: var(--text-card);
 }
+
+.catalog:has(.site-frame, .admin-shell) {
+  padding: 0;
+}
+
+.catalog:has(.page-heading):not(:has(.admin-shell)) .mobile-trigger {
+  display: inline-flex;
+}

@@ -1,5 +1,6 @@
-import { RestrictedPage } from './PageFrame';
+import { AdministrativeShell, type ShellProps } from './AdministrativeShell';
+import type { Institution } from './Identity';
 
-export function MunicipalLayout() {
-  return <RestrictedPage title="Secretaria Municipal" />;
+export function MunicipalLayout(props: ShellProps & { institution?: Institution }) {
+  return <AdministrativeShell {...props} area="municipal" />;
 }

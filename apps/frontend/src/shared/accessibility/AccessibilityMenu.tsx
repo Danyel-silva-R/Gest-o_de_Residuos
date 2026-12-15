@@ -15,6 +15,7 @@ export function AccessibilityMenu() {
       <button
         type="button"
         className="control"
+        title="Acessibilidade"
         aria-haspopup="dialog"
         onClick={() => dialog.current?.showModal()}
       >

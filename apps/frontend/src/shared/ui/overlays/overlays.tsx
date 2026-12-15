@@ -3,16 +3,25 @@ import { AlertDialog as Confirm, Dialog as Modal, Popover as Pop, Tooltip as Tip
 import type { ReactElement, ReactNode } from 'react';
 import { Button, IconButton } from '../primitives/button';
 
-type Panel = { trigger: ReactElement; title: string; description: string; children?: ReactNode };
+type Panel = {
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  trigger: ReactElement;
+  title: string;
+  description: string;
+  children?: ReactNode;
+};
 function PanelDialog({
   trigger,
   title,
   description,
   children,
   sheet,
+  open,
+  onOpenChange,
 }: Panel & { sheet?: boolean }) {
   return (
-    <Modal.Root>
+    <Modal.Root open={open} onOpenChange={onOpenChange}>
       <Modal.Trigger asChild>{trigger}</Modal.Trigger>
       <Modal.Portal>
         <Modal.Overlay className="ui-backdrop" />
@@ -46,7 +55,10 @@ export function AlertDialog({
   description,
   confirmLabel,
   onConfirm,
-}: Omit<Panel, 'children'> & { confirmLabel: string; onConfirm: () => void }) {
+}: Omit<Panel, 'children' | 'open' | 'onOpenChange'> & {
+  confirmLabel: string;
+  onConfirm: () => void;
+}) {
   return (
     <Confirm.Root>
       <Confirm.Trigger asChild>{trigger}</Confirm.Trigger>
@@ -72,7 +84,12 @@ export function AlertDialog({
     </Confirm.Root>
   );
 }
-export function Popover({ trigger, title, description, children }: Panel) {
+export function Popover({
+  trigger,
+  title,
+  description,
+  children,
+}: Omit<Panel, 'open' | 'onOpenChange'>) {
   return (
     <Pop.Root>
       <Pop.Trigger asChild>{trigger}</Pop.Trigger>

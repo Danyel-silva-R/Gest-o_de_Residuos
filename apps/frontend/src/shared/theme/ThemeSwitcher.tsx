@@ -15,7 +15,7 @@ export function ThemeSwitcher() {
     <fieldset className="theme-options">
       <legend className="sr-only">Tema</legend>
       {themes.map(([value, label, Icon]) => (
-        <label key={value}>
+        <label key={value} title={label}>
           <input
             className="sr-only"
             type="radio"
