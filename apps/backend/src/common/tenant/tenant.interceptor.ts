@@ -1,0 +1,138 @@
+import {
+  BadRequestException,
+  CallHandler,
+  ExecutionContext,
+  Inject,
+  Injectable,
+  NestInterceptor,
+} from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import type { Observable } from 'rxjs';
+import { Erros } from '../errors/erros';
+import { decidirEscopo, organizationIdDaUrl, ROTA_PADRAO, type RegrasRota } from './scope.rules';
+import {
+  COOKIE_CSRF,
+  COOKIE_SESSAO,
+  lerCookie,
+  type RequisicaoAutenticada,
+} from './request-context';
+import type { LeitorDeSessao } from './sessao.contrato';
+import { METADADO_ROTA } from './rota.decorators';
+import { TenantService } from './tenant.service';
+
+/**
+ * Dependencia do interceptor: quem sabe ler a sessao do cookie. O modulo de
+ * auth registra este provider (evita dependencia circular).
+ */
+export const LEITOR_DE_SESSAO = Symbol('LEITOR_DE_SESSAO');
+
+const METODOS_QUE_MUDAM_DADOS = ['POST', 'PUT', 'PATCH', 'DELETE'];
+
+/**
+ * Coracao do isolamento: resolve `req.ctx` a partir do vinculo ATIVO do
+ * usuario autenticado. Nunca do corpo, nunca de query string, nunca de header.
+ *
+ * - Sem sessao e em rota privada: 401.
+ * - `organizationId` da URL diferente do vinculo, ou sem vinculo: 404.
+ * - Organizacao inativa ou papel fora da allowlist: 403 (fail-closed, P-01).
+ * - Nenhum tenant padrao: sem vinculo, `ctx.tenantId` e `null` e o guard barra.
+ */
+@Injectable()
+export class TenantInterceptor implements NestInterceptor {
+  constructor(
+    private readonly reflector: Reflector,
+    private readonly tenantService: TenantService,
+    @Inject(LEITOR_DE_SESSAO) private readonly leitorDeSessao: LeitorDeSessao,
+  ) {}
+
+  async intercept(contexto: ExecutionContext, proximo: CallHandler): Promise<Observable<unknown>> {
+    if (contexto.getType() !== 'http') {
+      return proximo.handle();
+    }
+
+    const requisicao = contexto.switchToHttp().getRequest<RequisicaoAutenticada>();
+    const regras = this.regrasDaRota(contexto);
+    requisicao.rota = regras;
+
+    const token = lerCookie(requisicao, this.nomeSessao());
+    const sessao = token ? await this.leitorDeSessao.ler(token) : null;
+    if (sessao) {
+      requisicao.sessao = sessao;
+    }
+
+    const vinculo = sessao ? await this.tenantService.resolverVinculo(sessao.usuarioId) : null;
+    const { veredito, ctx } = decidirEscopo(
+      regras,
+      sessao,
+      vinculo,
+      organizationIdDaUrl(requisicao.originalUrl ?? requisicao.url),
+    );
+
+    if (ctx) {
+      requisicao.ctx = ctx;
+    }
+
+    if (!veredito.permitido) {
+      if (veredito.status === 401) {
+        throw Erros.naoAutenticado();
+      }
+      if (veredito.status === 404) {
+        throw Erros.naoEncontrado('Organizacao nao encontrada.');
+      }
+      if (veredito.motivo === 'ORGANIZACAO_INATIVA') {
+        throw Erros.organizacaoInativa();
+      }
+      throw Erros.proibido();
+    }
+
+    if (
+      METODOS_QUE_MUDAM_DADOS.includes(requisicao.method ?? '') &&
+      !regras.publica &&
+      !this.csrfValido(requisicao)
+    ) {
+      throw Erros.csrfInvalido();
+    }
+
+    return proximo.handle();
+  }
+
+  private regrasDaRota(contexto: ExecutionContext): RegrasRota {
+    const metadado = this.reflector.getAllAndOverride<RegrasRota>(METADADO_ROTA, [
+      contexto.getHandler(),
+      contexto.getClass(),
+    ]);
+    return metadado ?? { ...ROTA_PADRAO, roles: [] };
+  }
+
+  /** Producao exige cookie `Secure` (e portanto `__Host-`). */
+  private seguro(): boolean {
+    return this.tenantService.ambiente.cookieSeguro;
+  }
+
+  /**
+   * CSRF: o cookie `csrf` precisa existir e o cabecalho `X-CSRF-Token` precisa
+   * ser exatamente o valor dele (double submit cookie). Sem valor, 403 e nada
+   * e gravado — o guard corta antes do controller.
+   */
+  csrfValido(requisicao: RequisicaoAutenticada): boolean {
+    const cookie = lerCookie(requisicao, this.nomeCsrf());
+    const cabecalho = requisicao.headers['x-csrf-token'];
+    const token = typeof cabecalho === 'string' ? cabecalho.trim() : '';
+    return cookie !== undefined && token.length >= 16 && token === cookie;
+  }
+
+  nomeCsrf(): string {
+    return this.seguro() ? `__Host-${COOKIE_CSRF}` : COOKIE_CSRF;
+  }
+
+  nomeSessao(): string {
+    return this.seguro() ? `__Host-${COOKIE_SESSAO}` : COOKIE_SESSAO;
+  }
+}
+
+export function lerJson<T>(valor: unknown): T {
+  if (typeof valor !== 'object' || valor === null) {
+    throw new BadRequestException('Corpo JSON obrigatorio.');
+  }
+  return valor as T;
+}

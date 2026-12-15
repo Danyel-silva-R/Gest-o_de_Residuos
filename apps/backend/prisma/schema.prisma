@@ -1,0 +1,656 @@
+// Schema do banco de dados — Sistema de Gestão de Contêineres de Resíduos
+// Fonte: Requisitos (RF01–RF25, RN01–RN18, RNF01–RNF18) + Especificação de Back-end §3.
+//
+// Convenção multi-tenant:
+//  - Entidades GLOBAIS não possuem tenant_id (Usuario, Municipio, Organizacao).
+//  - Entidades MUNICIPAIS possuem tenant_id OBRIGATÓRIO e chave única (tenant_id, id),
+//    permitindo chaves estrangeiras compostas entre elas (ver back-end §3).
+//  - A política RLS de cada tabela municipal é criada em prisma/migrations/0002_rls.
+//    A aplicação deveougueazer SET LOCAL app.tenant_id / app.user_id / app.scope na
+//    mesma transação de leitura/escrita (ver src/tenant-context.ts).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ENUMS
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum OrganizacaoStatus {
+  PENDENTE
+  ATIVA
+  INATIVA
+  SUSPENSA
+}
+
+enum MembroPapel {
+  RECEPIONISTA
+  OPERADOR
+  SECRETARIO
+  ADMINISTRADOR_MUNICIPAL
+  SUPERADMINISTRADOR
+}
+
+enum MembroStatus {
+  CONVIDADO
+  ATIVO
+  SUSPENSO
+  REMOVIDO
+}
+
+enum PoliticaFila {
+  FIFO
+  PRIORIDADE
+}
+
+enum SolicitacaoStatus {
+  PENDENTE
+  APROVADA
+  REJEITADA
+  EM_FILA
+  AGENDADA
+  EM_ATENDIMENTO
+  CONCLUIDA
+  CANCELADA
+}
+
+enum ConteinerSituacao {
+  DISPONIVEL
+  RESERVADO
+  EM_USO
+  EM_MANUTENCAO
+  INDISPONIVEL
+}
+
+enum AlocacaoStatus {
+  ATIVA
+  LIBERADA
+  CANCELADA
+}
+
+enum AgendamentoTipo {
+  ENTREGA
+  RETIRADA
+}
+
+enum AgendamentoStatus {
+  PLANEJADO
+  REALIZADO
+  CANCELADO
+}
+
+enum ProrrogacaoStatus {
+  SOLICITADA
+  APROVADA
+  REJEITADA
+}
+
+enum ManutencaoStatus {
+  ABERTA
+  EM_ANDAMENTO
+  CONCLUIDA
+  CANCELADA
+}
+
+enum OcorrenciaGravidade {
+  BAIXA
+  MEDIA
+  ALTA
+}
+
+enum OcorrenciaStatus {
+  ABERTA
+  RESOLVIDA
+}
+
+enum CronogramaTipo {
+  COLETA
+  LIMPEZA
+}
+
+enum CronogramaStatus {
+  RASCUNHO
+  PUBLICADO
+  CANCELADO
+}
+
+enum NotificacaoCanal {
+  INTERNA
+  WHATSAPP
+}
+
+enum OutboxStatus {
+  PENDENTE
+  PROCESSANDO
+  ENVIADO
+  FALHOU
+  DESCARTADO
+}
+
+enum IntegracaoStatus {
+  ATIVA
+  INATIVA
+  ERRO
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ENTIDADES GLOBAIS
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Usuario {
+  id           String   @id @default(uuid()) @db.Uuid
+  nome         String   @db.VarChar(160)
+  email        String   @unique @db.VarChar(180)
+  senhaHash    String   @map("senha_hash") @db.VarChar(255)
+  telefone     String?  @db.VarChar(30)
+  cpfCifrado   String?  @map("cpf_cifrado") @db.VarChar(255)
+  ativo        Boolean  @default(true)
+  criadoEm     DateTime @default(now()) @map("criado_em") @db.Timestamptz(3)
+  atualizadoEm DateTime @updatedAt @map("atualizado_em") @db.Timestamptz(3)
+
+  vinculos                MembroOrganizacao[]
+  solicitacoes            Solicitacao[]
+  notificacoes            Notificacao[]
+  historicoAutorado       HistoricoSolicitacao[] @relation("HistoricoAutor")
+  prorrogacoesSolicitadas Prorrogacao[]          @relation("ProrrogacaoSolicitante")
+  prorrogacoesDecididas   Prorrogacao[]          @relation("ProrrogacaoDecisor")
+  ocorrenciasRegistradas  Ocorrencia[]           @relation("OcorrenciaAutor")
+  auditorias              Auditoria[]
+  membershipsConcedidos   MembroOrganizacao[]    @relation("MembroConvidador")
+
+  @@map("usuario")
+}
+
+model Municipio {
+  id         String   @id @default(uuid()) @db.Uuid
+  codigoIbge String   @unique @map("codigo_ibge") @db.Char(7)
+  nome       String   @db.VarChar(120)
+  uf         String   @db.Char(2)
+  criadoEm   DateTime @default(now()) @map("criado_em") @db.Timestamptz(3)
+
+  organizacoes Organizacao[]
+  cronogramas  CronogramaLimpeza[]
+  bairros      Bairro[]
+
+  @@map("municipio")
+}
+
+/// Tenant: representa a prefeitura / Secretaria Municipal.
+model Organizacao {
+  id           String            @id @default(uuid()) @db.Uuid
+  municipioId  String            @map("municipio_id") @db.Uuid
+  nome         String            @db.VarChar(160)
+  cnpj         String            @unique @db.Char(14)
+  slug         String            @unique @db.VarChar(80)
+  status       OrganizacaoStatus @default(PENDENTE)
+  criadoEm     DateTime          @default(now()) @map("criado_em") @db.Timestamptz(3)
+  atualizadoEm DateTime          @updatedAt @map("atualizado_em") @db.Timestamptz(3)
+
+  municipio    Municipio                @relation(fields: [municipioId], references: [id])
+  membros      MembroOrganizacao[]
+  secretaria   Secretaria?
+  configuracao ConfiguracaoOrganizacao?
+  integracaoWa IntegracaoWhatsApp?
+
+  // Entidades municipais
+  bairros      Bairro[]
+  enderecos    EnderecoAtendimento[]
+  solicitacoes Solicitacao[]
+  conteineres  Conteiner[]
+  fila         FilaAtendimento[]
+  alocacoes    Alocacao[]
+  agendamentos Agendamento[]
+  prorrogacoes Prorrogacao[]
+  manutencoes  Manutencao[]
+  ocorrencias  Ocorrencia[]
+  cronogramas  CronogramaLimpeza[]
+  notificacoes Notificacao[]
+  historicos   HistoricoSolicitacao[]
+  auditorias   Auditoria[]
+  outbox       OutboxMensagem[]
+
+  @@index([municipioId])
+  @@map("organizacao")
+}
+
+model MembroOrganizacao {
+  id             String       @id @default(uuid()) @db.Uuid
+  tenantId       String       @map("tenant_id") @db.Uuid
+  usuarioId      String       @map("usuario_id") @db.Uuid
+  papel          MembroPapel
+  status         MembroStatus @default(CONVIDADO)
+  convidadoPorId String?      @map("convidado_por_id") @db.Uuid
+  invitedAt      DateTime     @default(now()) @map("convite_enviado_em") @db.Timestamptz(3)
+  aceitouEm      DateTime?    @map("aceite_em") @db.Timestamptz(3)
+  criadoEm       DateTime     @default(now()) @map("criado_em") @db.Timestamptz(3)
+
+  tenant       Organizacao @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  usuario      Usuario     @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  convidadoPor Usuario?    @relation("MembroConvidador", fields: [convidadoPorId], references: [id])
+
+  @@unique([tenantId, usuarioId])
+  @@index([usuarioId])
+  @@index([tenantId, papel, status])
+  @@map("membro_organizacao")
+}
+
+/// Órgão responsável pela operação (Secretaria Municipal de Meio Ambiente).
+model Secretaria {
+  id               String   @id @default(uuid()) @db.Uuid
+  tenantId         String   @unique @map("tenant_id") @db.Uuid
+  nome             String   @db.VarChar(160)
+  orgaoResponsavel String   @map("orgao_responsavel") @db.VarChar(160)
+  contatoEmail     String?  @map("contato_email") @db.VarChar(180)
+  contatoTelefone  String?  @map("contato_telefone") @db.VarChar(30)
+  criadoEm         DateTime @default(now()) @map("criado_em") @db.Timestamptz(3)
+
+  tenant Organizacao @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@map("secretaria")
+}
+
+model ConfiguracaoOrganizacao {
+  id                  String       @id @default(uuid()) @db.Uuid
+  tenantId            String       @unique @map("tenant_id") @db.Uuid
+  prazoPadraoDias     Int          @default(2) @map("prazo_padrao_dias")
+  limiteExtensaoDias  Int          @default(1) @map("limite_extensao_dias")
+  politicaFila        PoliticaFila @default(FIFO) @map("politica_fila")
+  fuso                String       @default("America/Belem") @db.VarChar(64)
+  servicosHabilitados Json         @default("{}") @map("servicos_habilitados")
+  atualizadoEm        DateTime     @updatedAt @map("atualizado_em") @db.Timestamptz(3)
+
+  tenant Organizacao @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@map("configuracao_organizacao")
+}
+
+/// Guardamos apenas a REFERÊNCIA ao segredo (cofre/variável de ambiente),
+/// nunca o segredo em texto aberto (back-end §3).
+model IntegracaoWhatsApp {
+  id                 String           @id @default(uuid()) @db.Uuid
+  tenantId           String           @unique @map("tenant_id") @db.Uuid
+  provider           String           @db.VarChar(60)
+  identificadorConta String           @map("identificador_conta") @db.VarChar(120)
+  referenciaSegredo  String           @map("referencia_segredo") @db.VarChar(255)
+  status             IntegracaoStatus @default(INATIVA)
+  ultimoEnvioEm      DateTime?        @map("ultimo_envio_em") @db.Timestamptz(3)
+  criadoEm           DateTime         @default(now()) @map("criado_em") @db.Timestamptz(3)
+
+  tenant Organizacao @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@map("integracao_whatsapp")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ENTIDADES MUNICIPAIS (tenant_id obrigatório)
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Bairro {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  municipioId String   @map("municipio_id") @db.Uuid
+  nome        String   @db.VarChar(140)
+  codigo      String?  @db.VarChar(20)
+  ativo       Boolean  @default(true)
+  criadoEm    DateTime @default(now()) @map("criado_em") @db.Timestamptz(3)
+
+  tenant       Organizacao           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  municipio    Municipio             @relation(fields: [municipioId], references: [id])
+  enderecos    EnderecoAtendimento[]
+  solicitacoes Solicitacao[]
+  conteineres  Conteiner[]
+  cronogramas  CronogramaLimpeza[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, nome])
+  @@index([municipioId, ativo])
+  @@map("bairro")
+}
+
+model EnderecoAtendimento {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  bairroId    String   @map("bairro_id") @db.Uuid
+  logradouro  String   @db.VarChar(200)
+  numero      String   @db.VarChar(20)
+  complemento String?  @db.VarChar(120)
+  referencia  String?  @db.VarChar(200)
+  latitude    Decimal? @db.Decimal(10, 7)
+  longitude   Decimal? @db.Decimal(10, 7)
+  criadoEm    DateTime @default(now()) @map("criado_em") @db.Timestamptz(3)
+
+  tenant       Organizacao   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  bairro       Bairro        @relation(fields: [tenantId, bairroId], references: [tenantId, id])
+  solicitacoes Solicitacao[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, bairroId])
+  @@map("endereco_atendimento")
+}
+
+model Solicitacao {
+  id                             String            @id @default(uuid()) @db.Uuid
+  tenantId                       String            @map("tenant_id") @db.Uuid
+  cidadaoId                      String            @map("cidadao_id") @db.Uuid
+  bairroId                       String            @map("bairro_id") @db.Uuid
+  enderecoId                     String            @map("endereco_id") @db.Uuid
+  protocolo                      String            @db.VarChar(32)
+  descricao                      String            @db.Text
+  status                         SolicitacaoStatus @default(PENDENTE)
+  dataRecebimento                DateTime          @default(now()) @map("data_recebimento") @db.Timestamptz(3)
+  analisadoEm                    DateTime?         @map("analisado_em") @db.Timestamptz(3)
+  aprovadoEm                     DateTime?         @map("aprovado_em") @db.Timestamptz(3)
+  rejeicaoMotivo                 String?           @map("rejeicao_motivo") @db.Text
+  previsaoEntrega                DateTime?         @map("previsao_entrega") @db.Timestamptz(3)
+  previsaoRetirada               DateTime?         @map("previsao_retirada") @db.Timestamptz(3)
+  dataEntregaEfetiva             DateTime?         @map("data_entrega_efetiva") @db.Timestamptz(3)
+  dataRetiradaEfetiva            DateTime?         @map("data_retirada_efetiva") @db.Timestamptz(3)
+  cancelamentoMotivo             String?           @map("cancelamento_motivo") @db.Text
+  retiradaAntecipadaSolicitadaAt DateTime?         @map("retirada_antecipada_solicitada_em") @db.Timestamptz(3)
+  criadoEm                       DateTime          @default(now()) @map("criado_em") @db.Timestamptz(3)
+  atualizadoEm                   DateTime          @updatedAt @map("atualizado_em") @db.Timestamptz(3)
+
+  tenant       Organizacao            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  cidadao      Usuario                @relation(fields: [cidadaoId], references: [id])
+  bairro       Bairro                 @relation(fields: [tenantId, bairroId], references: [tenantId, id])
+  endereco     EnderecoAtendimento    @relation(fields: [tenantId, enderecoId], references: [tenantId, id])
+  fila         FilaAtendimento?
+  alocacoes    Alocacao[]
+  agendamentos Agendamento[]
+  prorrogacoes Prorrogacao[]
+  ocorrencias  Ocorrencia[]
+  notificacoes Notificacao[]
+  historicos   HistoricoSolicitacao[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, protocolo])
+  @@index([cidadaoId, status])
+  @@index([tenantId, status, dataRecebimento])
+  @@index([tenantId, bairroId])
+  @@map("solicitacao")
+}
+
+model Conteiner {
+  id               String            @id @default(uuid()) @db.Uuid
+  tenantId         String            @map("tenant_id") @db.Uuid
+  codigo           String            @db.VarChar(40)
+  tipo             String?           @db.VarChar(60)
+  capacidadeLitros Int?              @map("capacidade_litros")
+  situacao         ConteinerSituacao @default(DISPONIVEL)
+  bairroId         String?           @map("bairro_id") @db.Uuid
+  localizacao      String?           @db.VarChar(200)
+  observacoes      String?           @db.Text
+  criadoEm         DateTime          @default(now()) @map("criado_em") @db.Timestamptz(3)
+  atualizadoEm     DateTime          @updatedAt @map("atualizado_em") @db.Timestamptz(3)
+
+  tenant      Organizacao  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  bairro      Bairro?      @relation(fields: [tenantId, bairroId], references: [tenantId, id])
+  alocacoes   Alocacao[]
+  manutencoes Manutencao[]
+  ocorrencias Ocorrencia[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, codigo])
+  @@index([tenantId, situacao])
+  @@map("conteiner")
+}
+
+/// Fila FIFO de atendimento (RN10): ordem por data de recebimento, desempate por id.
+model FilaAtendimento {
+  id              String   @id @default(uuid()) @db.Uuid
+  tenantId        String   @map("tenant_id") @db.Uuid
+  solicitacaoId   String   @map("solicitacao_id") @db.Uuid
+  posicao         Int
+  dataEntradaFila DateTime @default(now()) @map("data_entrada_fila") @db.Timestamptz(3)
+  situacao        String   @default("AGUARDANDO") @db.VarChar(20)
+  atualizadoEm    DateTime @updatedAt @map("atualizado_em") @db.Timestamptz(3)
+
+  tenant      Organizacao @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  solicitacao Solicitacao @relation(fields: [tenantId, solicitacaoId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, solicitacaoId])
+  @@index([tenantId, situacao, dataEntradaFila])
+  @@map("fila_atendimento")
+}
+
+/// Reserva de contêiner para uma solicitação (RN04): impede alocação simultânea.
+model Alocacao {
+  id                       String         @id @default(uuid()) @db.Uuid
+  tenantId                 String         @map("tenant_id") @db.Uuid
+  solicitacaoId            String         @map("solicitacao_id") @db.Uuid
+  conteinerId              String         @map("conteiner_id") @db.Uuid
+  status                   AlocacaoStatus @default(ATIVA)
+  prazoInicialDias         Int            @default(2) @map("prazo_inicial_dias")
+  limiteExtensaoDias       Int            @default(1) @map("limite_extensao_dias")
+  diasProrrogados          Int            @default(0) @map("dias_prorrogados")
+  dataAlocacao             DateTime       @default(now()) @map("data_alocacao") @db.Timestamptz(3)
+  previsaoEntrega          DateTime?      @map("previsao_entrega") @db.Timestamptz(3)
+  previsaoRetirada         DateTime?      @map("previsao_retirada") @db.Timestamptz(3)
+  dataLiberacao            DateTime?      @map("data_liberacao") @db.Timestamptz(3)
+  pedidoRetiradaAntecipada Boolean        @default(false) @map("pedido_retirada_antecipada")
+  createdAt                DateTime       @default(now()) @map("criado_em") @db.Timestamptz(3)
+  atualizadoEm             DateTime       @updatedAt @map("atualizado_em") @db.Timestamptz(3)
+
+  tenant       Organizacao   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  solicitacao  Solicitacao   @relation(fields: [tenantId, solicitacaoId], references: [tenantId, id], onDelete: Cascade)
+  conteiner    Conteiner     @relation(fields: [tenantId, conteinerId], references: [tenantId, id])
+  agendamentos Agendamento[]
+  prorrogacoes Prorrogacao[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, solicitacaoId])
+  @@index([tenantId, conteinerId, status])
+  @@map("alocacao")
+}
+
+/// Agenda de entregas e retiradas (back-end §5).
+model Agendamento {
+  id            String            @id @default(uuid()) @db.Uuid
+  tenantId      String            @map("tenant_id") @db.Uuid
+  solicitacaoId String            @map("solicitacao_id") @db.Uuid
+  alocacaoId    String?           @map("alocacao_id") @db.Uuid
+  tipo          AgendamentoTipo
+  status        AgendamentoStatus @default(PLANEJADO)
+  dataPrevista  DateTime          @map("data_prevista") @db.Timestamptz(3)
+  dataEfetiva   DateTime?         @map("data_efetiva") @db.Timestamptz(3)
+  observacao    String?           @db.Text
+  criadoEm      DateTime          @default(now()) @map("criado_em") @db.Timestamptz(3)
+  atualizadoEm  DateTime          @updatedAt @map("atualizado_em") @db.Timestamptz(3)
+
+  tenant      Organizacao @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  solicitacao Solicitacao @relation(fields: [tenantId, solicitacaoId], references: [tenantId, id], onDelete: Cascade)
+  alocacao    Alocacao?   @relation(fields: [tenantId, alocacaoId], references: [tenantId, id])
+
+  @@unique([tenantId, id])
+  @@index([tenantId, solicitacaoId, tipo])
+  @@index([tenantId, dataPrevista, status])
+  @@map("agendamento")
+}
+
+/// Prorrogação de até 1 dia (RN07 / RF23) — decide quem é o responsável.
+model Prorrogacao {
+  id              String            @id @default(uuid()) @db.Uuid
+  tenantId        String            @map("tenant_id") @db.Uuid
+  solicitacaoId   String            @map("solicitacao_id") @db.Uuid
+  alocacaoId      String            @map("alocacao_id") @db.Uuid
+  status          ProrrogacaoStatus @default(SOLICITADA)
+  diasSolicitados Int               @default(1) @map("dias_solicitados")
+  justificativa   String?           @db.Text
+  solicitadaPorId String            @map("solicitada_por_id") @db.Uuid
+  decididaPorId   String?           @map("decidida_por_id") @db.Uuid
+  decididaEm      DateTime?         @map("decidida_em") @db.Timestamptz(3)
+  criadoEm        DateTime          @default(now()) @map("criado_em") @db.Timestamptz(3)
+
+  tenant        Organizacao @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  solicitacao   Solicitacao @relation(fields: [tenantId, solicitacaoId], references: [tenantId, id], onDelete: Cascade)
+  alocacao      Alocacao    @relation(fields: [tenantId, alocacaoId], references: [tenantId, id], onDelete: Cascade)
+  solicitadaPor Usuario     @relation("ProrrogacaoSolicitante", fields: [solicitadaPorId], references: [id])
+  decididaPor   Usuario?    @relation("ProrrogacaoDecisor", fields: [decididaPorId], references: [id])
+
+  @@unique([tenantId, id])
+  @@index([tenantId, solicitacaoId, status])
+  @@map("prorrogacao")
+}
+
+model Manutencao {
+  id            String           @id @default(uuid()) @db.Uuid
+  tenantId      String           @map("tenant_id") @db.Uuid
+  conteinerId   String           @map("conteiner_id") @db.Uuid
+  descricao     String           @db.Text
+  dataInicio    DateTime         @map("data_inicio") @db.Timestamptz(3)
+  dataConclusao DateTime?        @map("data_conclusao") @db.Timestamptz(3)
+  status        ManutencaoStatus @default(ABERTA)
+  criadoEm      DateTime         @default(now()) @map("criado_em") @db.Timestamptz(3)
+
+  tenant    Organizacao @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  conteiner Conteiner   @relation(fields: [tenantId, conteinerId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, conteinerId, status])
+  @@map("manutencao")
+}
+
+model Ocorrencia {
+  id              String              @id @default(uuid()) @db.Uuid
+  tenantId        String              @map("tenant_id") @db.Uuid
+  solicitacaoId   String?             @map("solicitacao_id") @db.Uuid
+  conteinerId     String?             @map("conteiner_id") @db.Uuid
+  titulo          String              @db.VarChar(160)
+  descricao       String              @db.Text
+  gravidade       OcorrenciaGravidade @default(MEDIA)
+  status          OcorrenciaStatus    @default(ABERTA)
+  dataOcorrencia  DateTime            @map("data_ocorrencia") @db.Timestamptz(3)
+  registradoPorId String              @map("registrado_por_id") @db.Uuid
+  criadoEm        DateTime            @default(now()) @map("criado_em") @db.Timestamptz(3)
+
+  tenant        Organizacao  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  solicitacao   Solicitacao? @relation(fields: [tenantId, solicitacaoId], references: [tenantId, id])
+  conteiner     Conteiner?   @relation(fields: [tenantId, conteinerId], references: [tenantId, id])
+  registradoPor Usuario      @relation("OcorrenciaAutor", fields: [registradoPorId], references: [id])
+
+  @@unique([tenantId, id])
+  @@index([tenantId, solicitacaoId])
+  @@index([tenantId, status, gravidade])
+  @@map("ocorrencia")
+}
+
+/// Cronograma público de limpeza/coleta (RF15, RF16, RF25).
+model CronogramaLimpeza {
+  id            String           @id @default(uuid()) @db.Uuid
+  tenantId      String           @map("tenant_id") @db.Uuid
+  municipioId   String           @map("municipio_id") @db.Uuid
+  bairroId      String           @map("bairro_id") @db.Uuid
+  tipo          CronogramaTipo
+  titulo        String           @db.VarChar(160)
+  descricao     String?          @db.Text
+  dataAtividade DateTime         @map("data_atividade") @db.Timestamptz(3)
+  status        CronogramaStatus @default(RASCUNHO)
+  publicadoEm   DateTime?        @map("publicado_em") @db.Timestamptz(3)
+  criadoEm      DateTime         @default(now()) @map("criado_em") @db.Timestamptz(3)
+  atualizadoEm  DateTime         @updatedAt @map("atualizado_em") @db.Timestamptz(3)
+
+  tenant    Organizacao @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  municipio Municipio   @relation(fields: [municipioId], references: [id])
+  bairro    Bairro      @relation(fields: [tenantId, bairroId], references: [tenantId, id])
+
+  @@unique([tenantId, id])
+  @@index([municipioId, status, dataAtividade])
+  @@index([tenantId, bairroId, dataAtividade])
+  @@map("cronograma_limpeza")
+}
+
+model Notificacao {
+  id             String           @id @default(uuid()) @db.Uuid
+  tenantId       String           @map("tenant_id") @db.Uuid
+  destinatarioId String           @map("destinatario_id") @db.Uuid
+  solicitacaoId  String?          @map("solicitacao_id") @db.Uuid
+  titulo         String           @db.VarChar(160)
+  mensagem       String           @db.Text
+  canal          NotificacaoCanal @default(INTERNA)
+  lida           Boolean          @default(false)
+  lidaEm         DateTime?        @map("lida_em") @db.Timestamptz(3)
+  enviadaEm      DateTime?        @map("enviada_em") @db.Timestamptz(3)
+  falhaEnvio     String?          @map("falha_envio") @db.Text
+  criadoEm       DateTime         @default(now()) @map("criado_em") @db.Timestamptz(3)
+
+  tenant       Organizacao  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  destinatario Usuario      @relation(fields: [destinatarioId], references: [id])
+  solicitacao  Solicitacao? @relation(fields: [tenantId, solicitacaoId], references: [tenantId, id])
+
+  @@unique([tenantId, id])
+  @@index([destinatarioId, lida])
+  @@index([tenantId, solicitacaoId])
+  @@map("notificacao")
+}
+
+/// Histórico de transições de status (RN13 / RF12).
+model HistoricoSolicitacao {
+  id             String             @id @default(uuid()) @db.Uuid
+  tenantId       String             @map("tenant_id") @db.Uuid
+  solicitacaoId  String             @map("solicitacao_id") @db.Uuid
+  statusAnterior SolicitacaoStatus? @map("status_anterior")
+  statusNovo     SolicitacaoStatus  @map("status_novo")
+  autorId        String             @map("autor_id") @db.Uuid
+  comentario     String?            @db.Text
+  dataRegistro   DateTime           @default(now()) @map("data_registro") @db.Timestamptz(3)
+
+  tenant      Organizacao @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  solicitacao Solicitacao @relation(fields: [tenantId, solicitacaoId], references: [tenantId, id], onDelete: Cascade)
+  autor       Usuario     @relation("HistoricoAutor", fields: [autorId], references: [id])
+
+  @@unique([tenantId, id])
+  @@index([tenantId, solicitacaoId, dataRegistro])
+  @@map("historico_solicitacao")
+}
+
+/// Auditoria administrativa (RNF14). tenant_id nulo para ações de plataforma global.
+model Auditoria {
+  id         String   @id @default(uuid()) @db.Uuid
+  tenantId   String?  @map("tenant_id") @db.Uuid
+  usuarioId  String?  @map("usuario_id") @db.Uuid
+  acao       String   @db.VarChar(120)
+  entidade   String   @db.VarChar(80)
+  entidadeId String?  @map("entidade_id") @db.VarChar(120)
+  dados      Json?
+  ip         String?  @db.VarChar(60)
+  userAgent  String?  @map("user_agent") @db.VarChar(300)
+  criadoEm   DateTime @default(now()) @map("criado_em") @db.Timestamptz(3)
+
+  tenant  Organizacao? @relation(fields: [tenantId], references: [id])
+  usuario Usuario?     @relation(fields: [usuarioId], references: [id])
+
+  @@unique([tenantId, id])
+  @@index([tenantId, criadoEm])
+  @@index([entidade, entidadeId])
+  @@map("auditoria")
+}
+
+/// Outbox transacional para o worker de WhatsApp (back-end §7, RN18, RNF17).
+model OutboxMensagem {
+  id                String           @id @default(uuid()) @db.Uuid
+  tenantId          String           @map("tenant_id") @db.Uuid
+  canal             NotificacaoCanal @default(WHATSAPP)
+  destino           String           @db.VarChar(40)
+  template          String           @db.VarChar(80)
+  payload           Json
+  status            OutboxStatus     @default(PENDENTE)
+  tentativas        Int              @default(0)
+  proximaTentativa  DateTime?        @map("proxima_tentativa") @db.Timestamptz(3)
+  ultimoErro        String?          @map("ultimo_erro") @db.Text
+  deduplicacaoChave String?          @unique @map("deduplicacao_chave") @db.VarChar(160)
+  criadoEm          DateTime         @default(now()) @map("criado_em") @db.Timestamptz(3)
+  processadoEm      DateTime?        @map("processado_em") @db.Timestamptz(3)
+
+  tenant Organizacao @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@index([status, proximaTentativa])
+  @@map("outbox_mensagem")
+}

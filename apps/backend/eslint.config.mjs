@@ -4,7 +4,16 @@ import prettier from 'eslint-config-prettier';
 
 export default tseslint.config(
   {
-    ignores: ['dist/', 'node_modules/', 'coverage/', 'prisma/', 'eslint.config.mjs'],
+    ignores: [
+      'dist/',
+      'node_modules/',
+      'coverage/',
+      'prisma/',
+      'eslint.config.mjs',
+      // Configs de ferramenta em JS puro, fora do tsconfig do projeto.
+      'jest.config.js',
+      'jest.integracao.config.js',
+    ],
   },
   eslint.configs.recommended,
   ...tseslint.configs.recommended,
