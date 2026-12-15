@@ -5,15 +5,19 @@ import { randomBytes, randomUUID } from 'node:crypto';
 export interface Sessao {
   id: string;
   usuarioId: string;
+  /** Organizacao ativa no login: candidata na leitura, nunca autoridade (o vinculo/autoriza e conferido no banco). */
+  tenantId?: string | null;
   criadaEm: Date;
   expiraEm: Date;
 }
 
 export interface ArmazemDeSessao {
-  criar(usuarioId: string, ttlMs: number): Promise<Sessao>;
+  criar(usuarioId: string, ttlMs: number, tenantId?: string | null): Promise<Sessao>;
   ler(id: string): Promise<Sessao | null>;
   revogar(id: string): Promise<void>;
   revogarDoUsuario(usuarioId: string): Promise<number>;
+  /** Limpa tudo (usado pelos testes; um adapter Redis pode ignorar). */
+  limparTudo(): Promise<void>;
 }
 
 export interface RegistroDeRecuperacao {
@@ -103,11 +107,12 @@ export const ARMAZEM_DE_RECUPERACAO = 'ARMAZEM_DE_RECUPERACAO';
 export class SessaoEmMemoria implements ArmazemDeSessao {
   private readonly itens = new ArmazemEmMemoria<Sessao>();
 
-  async criar(usuarioId: string, ttlMs: number): Promise<Sessao> {
+  async criar(usuarioId: string, ttlMs: number, tenantId: string | null = null): Promise<Sessao> {
     const criadaEm = new Date();
     const sessao: Sessao = {
       id: novoToken(),
       usuarioId,
+      tenantId,
       criadaEm,
       expiraEm: new Date(criadaEm.getTime() + ttlMs),
     };
@@ -133,12 +138,24 @@ export class SessaoEmMemoria implements ArmazemDeSessao {
     return revogadas;
   }
 
+  async limparTudo(): Promise<void> {
+    for (const id of this.itens.identificadores()) {
+      this.itens.remover(id);
+    }
+  }
+
   private todas(): Sessao[] {
     return [...this.itens.identificadores()].map((id) => this.itens.obter(id)).filter(naoNulo);
   }
 }
 
 export class RecuperacaoEmMemoria implements ArmazemDeRecuperacao {
+  async limparTudo(): Promise<void> {
+    for (const token of this.itens.identificadores()) {
+      this.itens.remover(token);
+    }
+  }
+
   private readonly itens = new ArmazemEmMemoria<RegistroDeRecuperacao>();
 
   async criar(usuarioId: string, ttlMs: number): Promise<RegistroDeRecuperacao> {

@@ -1,5 +1,6 @@
-import { Body, Controller, Get, Post, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Post, Req, Res } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { env } from '../../common/config/env.instance';
 import { Erros } from '../../common/errors/erros';
 import {
   obterIp,
@@ -45,6 +46,7 @@ export class AuthController {
   }
 
   @Post('login')
+  @HttpCode(HttpStatus.OK)
   @RotaPublica()
   @ApiOperation({ summary: 'Login: cookie HttpOnly + cookie de CSRF.' })
   async entrar(
@@ -57,20 +59,24 @@ export class AuthController {
       throw Erros.entradaInvalida(errosDeCampo(resultado.error));
     }
 
-    const { sessao } = await this.login.entrar(resultado.data);
+    const { sessao } = await this.login.entrar(resultado.data, {
+      organizacao: resultado.data.organization ?? null,
+    });
     const usuario = await this.contas.buscarPorId(sessao.usuarioId);
     if (!usuario) {
       await this.contas.encerrarSessao(sessao.id);
       throw Erros.credenciaisInvalidas();
     }
 
-    this.sessao.emitirCookies(resposta, sessao);
+    const tokenCsrf = this.sessao.emitirCookies(resposta, sessao);
+    resposta.setHeader('X-CSRF-Token', tokenCsrf);
     void obterIp(requisicao);
     void obterUserAgent(requisicao);
     return { usuario };
   }
 
   @Post('logout')
+  @HttpCode(HttpStatus.OK)
   @RotaPublica()
   @ApiOperation({ summary: 'Logout: invalida a sessao do cookie.' })
   async sair(
@@ -88,13 +94,20 @@ export class AuthController {
   @Post('password-reset')
   @RotaPublica()
   @ApiOperation({ summary: 'Solicita o token de recuperacao de senha.' })
-  async solicitarRecuperacao(@Body() corpo: unknown): Promise<{ expiraEm: string }> {
+  async solicitarRecuperacao(@Body() corpo: unknown): Promise<{
+    expiraEm: string;
+    token?: string;
+  }> {
     const resultado = esquemaRecuperacao.safeParse(corpo);
     if (!resultado.success) {
       throw Erros.entradaInvalida(errosDeCampo(resultado.error));
     }
-    const { expiraEm } = await this.recuperacao.solicitar(resultado.data.email);
-    return { expiraEm: expiraEm.toISOString() };
+    const { token, expiraEm } = await this.recuperacao.solicitar(resultado.data.email);
+    // Nao ha envio de e-mail nesta etapa (P-03): fora de producao o token volta
+    // no corpo para o fluxo ser testavel de ponta a ponta; em producao, so o prazo.
+    return env.appEnv === 'producao'
+      ? { expiraEm: expiraEm.toISOString() }
+      : { expiraEm: expiraEm.toISOString(), token };
   }
 
   @Post('password-reset/confirm')

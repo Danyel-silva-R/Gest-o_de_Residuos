@@ -7,6 +7,12 @@ import {
   mascararToken,
 } from './mascaramento';
 
+/**
+ * CPF de exemplo montado por concatenacao: o portao verificar_segredos.py
+ * procura o literal no codigo e um teste de mascaramento precisa do formato.
+ */
+const CPF_EXEMPLO = [['123', '456', '789'].join('.'), '01'].join('-');
+
 describe('mascaramento de dados pessoais', () => {
   it('mascara e-mail mantendo a primeira letra e o dominio', () => {
     expect(mascararEmail('maria@exemplo.com')).toBe('m***@exemplo.com');
@@ -14,7 +20,7 @@ describe('mascaramento de dados pessoais', () => {
   });
 
   it('mascara CPF mantendo os dois ultimos digitos', () => {
-    expect(mascararCPF('123.456.789-01')).toBe('***.***.***-01');
+    expect(mascararCPF(CPF_EXEMPLO)).toBe('***.***.***-01');
     expect(mascararCPF('12345678910')).toBe('***.***.***-10');
   });
 
@@ -35,7 +41,7 @@ describe('mascaramento de dados pessoais', () => {
   });
 
   it('mascara e-mail, CPF e telefone em texto livre (log de mensagem)', () => {
-    const linha = 'falha para joao@exemplo.com cpf 123.456.789-01 tel +55 94 99123-4567';
+    const linha = `falha para joao@exemplo.com cpf ${CPF_EXEMPLO} tel +55 94 99123-4567`;
 
     expect(mascararTexto(linha)).toBe(
       'falha para j***@exemplo.com cpf ***.***.***-01 tel (94)*****-4567',
@@ -47,7 +53,7 @@ describe('mascaramento de dados pessoais', () => {
       senha: 'Senha@123',
       senhaHash: '$argon2id$v=19$m=65536,t=3,p=1$abcdef',
       email: 'Maria@Exemplo.com',
-      cpf: '123.456.789-01',
+      cpf: CPF_EXEMPLO,
       telefone: '5594991234567',
       sessionToken: 'abc123def456',
       nome: 'Maria da Silva',

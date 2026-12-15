@@ -17,6 +17,11 @@ export const esquemaCadastro = z.object({
 export const esquemaLogin = z.object({
   email,
   senha: z.string().min(1).max(128),
+  /**
+   * Prefeitura em que o usuario esta entrando (id ou slug). CANDIDATA de
+   * tenant apenas: o vinculo e reconferido em `membro_organizacao`.
+   */
+  organization: z.string().trim().min(1).max(200).optional(),
 });
 
 export const esquemaRecuperacao = z.object({ email });

@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { Erros } from '../../common/errors/erros';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import type { PapelDeOrganizacao } from '../../common/tenant/scope.rules';
 import type { DadosCadastro } from './dto';
@@ -48,7 +49,7 @@ export class ContasService {
       select: { id: true },
     });
     if (existente) {
-      throw new Error('e-mail ja cadastrado');
+      throw Erros.conflito('E-mail ja cadastrado.');
     }
 
     const senhaHash = await this.hash.gerar(dados.senha);

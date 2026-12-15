@@ -73,8 +73,20 @@ export function decidirEscopo(
 
   const vinculoAtivo = vinculo?.tenantId !== null && vinculo?.ativa ? vinculo : null;
 
-  if (organizationIdDaUrl && organizationIdDaUrl !== vinculoAtivo?.tenantId) {
-    return SEM({ permitido: false, status: 404, motivo: 'ORG_URL' });
+  if (organizationIdDaUrl) {
+    // A URL e um FILTRO sobre os vinculos: quem nao tem vinculo nenhum recebe
+    // 403 (nada a filtrar); quem tem vinculo em OUTRA organizacao recebe 404,
+    // nunca 403 sobre a existente — nao revelar que ela existe.
+    if (!vinculo?.tenantId) {
+      return SEM({
+        permitido: false,
+        status: 403,
+        motivo: regras.escopoSemTenant ? 'PAPEL' : 'SEM_VINCULO',
+      });
+    }
+    if (organizationIdDaUrl !== vinculo.tenantId) {
+      return SEM({ permitido: false, status: 404, motivo: 'ORG_URL' });
+    }
   }
 
   if (regras.escopoSemTenant) {
@@ -106,7 +118,6 @@ export function decidirEscopo(
   if (!ctx.papel || !regras.roles.includes(ctx.papel)) {
     return SEM({ permitido: false, status: 403, motivo: 'PAPEL' });
   }
-
   return { veredito: { permitido: true, status: 200, motivo: null }, ctx };
 }
 

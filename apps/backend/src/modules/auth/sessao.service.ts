@@ -20,9 +20,13 @@ export class SessaoService implements LeitorDeSessao {
     private readonly csrf: CsrfService,
   ) {}
 
-  async ler(token: string): Promise<{ id: string; usuarioId: string } | null> {
+  async ler(
+    token: string,
+  ): Promise<{ id: string; usuarioId: string; tenantId?: string | null } | null> {
     const sessao = await this.armazem.ler(token);
-    return sessao ? { id: sessao.id, usuarioId: sessao.usuarioId } : null;
+    return sessao
+      ? { id: sessao.id, usuarioId: sessao.usuarioId, tenantId: sessao.tenantId ?? null }
+      : null;
   }
 
   /** Emite os dois cookies e devolve o token CSRF (para o corpo quando preciso). */
@@ -33,7 +37,7 @@ export class SessaoService implements LeitorDeSessao {
       this.montarCookie(this.nomeSessao(), sessao.id, maxAgeSegundos),
       this.montarCookie(this.nomeCsrf(), tokenCsrf, maxAgeSegundos),
     ];
-    resposta.setHeader('Set-Cookie', cookies.join(', '));
+    resposta.setHeader('Set-Cookie', cookies);
     return tokenCsrf;
   }
 
@@ -52,7 +56,7 @@ export class SessaoService implements LeitorDeSessao {
       this.montarCookie(this.nomeSessao(), '', 0),
       this.montarCookie(this.nomeCsrf(), '', 0),
     ];
-    resposta.setHeader('Set-Cookie', cookies.join(', '));
+    resposta.setHeader('Set-Cookie', cookies);
   }
 
   nomeSessao(): string {

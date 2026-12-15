@@ -13,7 +13,7 @@ export interface RequisicaoAutenticada {
   /** `true` quando a rota foi marcada com `@RotaPublica()`. */
   rota?: RegrasRota;
   /** Definido pelo AuthGuard. */
-  sessao?: { id: string; usuarioId: string };
+  sessao?: { id: string; usuarioId: string; tenantId?: string | null };
   /** Definido pelo TenantInterceptor. */
   ctx?: {
     tenantId: string | null;
@@ -24,7 +24,8 @@ export interface RequisicaoAutenticada {
 }
 
 export interface RespostaHttp {
-  setHeader(nome: string, valor: string): void;
+  /** Um `string` sobrescreve; uma lista vira varios `Set-Cookie` (um por cookie). */
+  setHeader(nome: string, valor: string | string[]): void;
 }
 
 export function obterIp(requisicao: RequisicaoAutenticada): string {
@@ -38,7 +39,7 @@ export function obterUserAgent(requisicao: RequisicaoAutenticada): string | unde
 
 /** Contrato de quem le a sessao do cookie (implementado pelo modulo de auth). */
 export interface LeitorDeSessao {
-  ler(token: string): Promise<{ id: string; usuarioId: string } | null>;
+  ler(token: string): Promise<{ id: string; usuarioId: string; tenantId?: string | null } | null>;
 }
 
 /** Token de sessao do cookie `sid` (`__Host-` em producao, prefixo Secure). */

@@ -55,18 +55,23 @@ export class TenantInterceptor implements NestInterceptor {
     requisicao.rota = regras;
 
     const token = lerCookie(requisicao, this.nomeSessao());
-    const sessao = token ? await this.leitorDeSessao.ler(token) : null;
+    const lida = token ? await this.leitorDeSessao.ler(token) : null;
+    const sessao = lida ? { ...lida } : null;
     if (sessao) {
       requisicao.sessao = sessao;
     }
 
-    const vinculo = sessao ? await this.tenantService.resolverVinculo(sessao.usuarioId) : null;
-    const { veredito, ctx } = decidirEscopo(
-      regras,
-      sessao,
-      vinculo,
-      organizationIdDaUrl(requisicao.originalUrl ?? requisicao.url),
-    );
+    // `membro_organizacao` tem RLS por tenant: a consulta precisa de um
+    // candidato a tenant (o da URL e, na falta dele, o ativo da sessao). O
+    // vinculo devolvido e o que sera aplicado as consultas do handler.
+    const orgDaUrl = organizationIdDaUrl(requisicao.originalUrl ?? requisicao.url);
+    const vinculo = sessao
+      ? await this.tenantService.resolverVinculo(sessao.usuarioId, [orgDaUrl, sessao.tenantId])
+      : null;
+    if (vinculo) {
+      requisicao.sessao = { ...sessao!, tenantId: vinculo.tenantId };
+    }
+    const { veredito, ctx } = decidirEscopo(regras, sessao, vinculo, orgDaUrl);
 
     if (ctx) {
       requisicao.ctx = ctx;
@@ -85,11 +90,9 @@ export class TenantInterceptor implements NestInterceptor {
       throw Erros.proibido();
     }
 
-    if (
-      METODOS_QUE_MUDAM_DADOS.includes(requisicao.method ?? '') &&
-      !regras.publica &&
-      !this.csrfValido(requisicao)
-    ) {
+    // CSRF vale para TODA escrita, inclusive nas rotas publicas de auth
+    // (login e cadastro tambem sao alvo de CSRF).
+    if (METODOS_QUE_MUDAM_DADOS.includes(requisicao.method ?? '') && !this.csrfValido(requisicao)) {
       throw Erros.csrfInvalido();
     }
 

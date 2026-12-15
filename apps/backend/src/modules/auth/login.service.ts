@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { Erros } from '../../common/errors/erros';
 import { env } from '../../common/config/env.instance';
+import { Erros } from '../../common/errors/erros';
 import { avaliarBloqueioLogin, falhasNaJanela } from '../../common/security/login-throttle.rules';
 import type { VinculoAtivo } from '../../common/tenant/scope.rules';
 import { TenantService } from '../../common/tenant/tenant.service';
@@ -36,7 +36,7 @@ export class LoginService {
 
   async entrar(
     dados: DadosLogin,
-    opcoes: { agora?: number; ttlSessaoMs?: number } = {},
+    opcoes: { agora?: number; ttlSessaoMs?: number; organizacao?: string | null } = {},
   ): Promise<ResultadoDoLogin> {
     const agora = opcoes.agora ?? Date.now();
     const janelaMs = env.loginJanelaMinutos * 60_000;
@@ -62,15 +62,22 @@ export class LoginService {
       throw Erros.credenciaisInvalidas();
     }
 
-    // Organizacao inativa corta o login antes de qualquer consulta municipal.
-    const vinculo = await this.tenantService.resolverVinculo(usuario.id);
-    if (vinculo && !vinculo.ativa) {
+    // Organizacao que nao opera corta o login antes de qualquer consulta
+    // municipal: basta haver UMA ativa para a sessao abrir. Candidatos: a
+    // organizacao indicada no login (id ou slug) e as que o app enxerga — cada
+    // vinculo e reconferido em `membro_organizacao` antes de valer.
+    const dica = await this.tenantService.organizacaoPorIdOuSlug(opcoes.organizacao ?? null);
+    const candidatos = dica ? [dica.id] : [];
+    const vinculos = await this.tenantService.vinculosDoUsuario(usuario.id, candidatos);
+    this.tenantService.registrarVinculos(usuario.id, vinculos, candidatos);
+    if (vinculos.length > 0 && !vinculos.some((vinculo) => vinculo.ativa)) {
       throw Erros.organizacaoInativa();
     }
+    const vinculo = vinculos.find((item) => item.ativa) ?? null;
 
     await this.tentativas.limpar(chave);
     const ttl = opcoes.ttlSessaoMs ?? env.sessionExpiraHoras * 3_600_000;
-    const sessao = await this.armazemDeSessao.criar(usuario.id, ttl);
+    const sessao = await this.armazemDeSessao.criar(usuario.id, ttl, vinculo?.tenantId ?? null);
     return { sessao, vinculo };
   }
 }
