@@ -59,6 +59,11 @@ export class Navegador {
     return this.cookies.get(nome);
   }
 
+  /** Injeta um cookie como o navegador faria (usado para forjar/replay). */
+  definirCookie(nome: string, valor: string): void {
+    this.cookies.set(nome, valor);
+  }
+
   async pegarCsrf(): Promise<string> {
     await request(this.app.getHttpServer())
       .get('/api/v1/auth/csrf')

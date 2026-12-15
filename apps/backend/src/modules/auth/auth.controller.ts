@@ -21,6 +21,13 @@ import { LoginService } from './login.service';
 import { RecuperacaoService } from './recuperacao.service';
 import { SessaoService } from './sessao.service';
 
+/** Resposta de `POST /auth/password-reset`: prazo sempre; credencial so em `dev`. */
+export interface RespostaDeRecuperacao {
+  expiraEm: string;
+  /** Credencial de troca de senha — existe APENAS com `APP_ENV=dev` (P-03). */
+  devToken?: string;
+}
+
 @ApiTags('auth')
 @Controller('auth')
 export class AuthController {
@@ -94,20 +101,18 @@ export class AuthController {
   @Post('password-reset')
   @RotaPublica()
   @ApiOperation({ summary: 'Solicita o token de recuperacao de senha.' })
-  async solicitarRecuperacao(@Body() corpo: unknown): Promise<{
-    expiraEm: string;
-    token?: string;
-  }> {
+  async solicitarRecuperacao(@Body() corpo: unknown): Promise<RespostaDeRecuperacao> {
     const resultado = esquemaRecuperacao.safeParse(corpo);
     if (!resultado.success) {
       throw Erros.entradaInvalida(errosDeCampo(resultado.error));
     }
     const { token, expiraEm } = await this.recuperacao.solicitar(resultado.data.email);
-    // Nao ha envio de e-mail nesta etapa (P-03): fora de producao o token volta
-    // no corpo para o fluxo ser testavel de ponta a ponta; em producao, so o prazo.
-    return env.appEnv === 'producao'
-      ? { expiraEm: expiraEm.toISOString() }
-      : { expiraEm: expiraEm.toISOString(), token };
+    // Nao ha envio de e-mail nesta etapa (P-03). Em producao a resposta traz SO
+    // o prazo: o token vai pelo provedor de e-mail, nunca pela HTTP. Fora de
+    // producao ele volta como `devToken` — nome que denuncia o risco, e apenas
+    // em `APP_ENV=dev` (teste/homologacao ficam sem token, como producao).
+    const corpoBase = { expiraEm: expiraEm.toISOString() };
+    return env.appEnv === 'dev' ? { ...corpoBase, devToken: token } : corpoBase;
   }
 
   @Post('password-reset/confirm')

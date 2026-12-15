@@ -163,6 +163,32 @@ describe('isolamento por tenant (e2e)', () => {
     expect((await navegador.get(`/api/v1/organizations/${org.id}/neighborhoods`)).status).toBe(200);
   });
 
+  it('acao administrativa grava auditoria dentro da transacao, com o tenant do vinculo', async () => {
+    const orgA = await criarOrganizacao({ nome: 'Prefeitura A' });
+    const orgB = await criarOrganizacao({ nome: 'Prefeitura B' });
+    const navegador = await entrarComoAdmin('admin-auditoria@exemplo.com', orgA.id);
+    const convidado = await criarUsuario({ email: 'auditado@exemplo.com' });
+
+    const convite = await navegador.postComCsrf(`/api/v1/organizations/${orgA.id}/members`, {
+      email: convidado.email,
+      papel: 'OPERADOR',
+      // Tentativa de trocar o tenant pelo corpo: o vinculo manda.
+      organizationId: orgB.id,
+    });
+    expect(convite.status).toBe(201);
+
+    const registros = await bancoAdmin().auditoria.findMany({
+      select: { tenantId: true, acao: true, entidade: true, usuarioId: true },
+    });
+    expect(registros).toHaveLength(1);
+    expect(registros[0]).toMatchObject({
+      tenantId: orgA.id,
+      acao: 'MEMBRO_CONVIDADO',
+      entidade: 'membro_organizacao',
+    });
+    expect(registros[0]?.tenantId).not.toBe(orgB.id);
+  });
+
   it('lista publica de prefeituras so mostra ATIVA e nao exige sessao', async () => {
     const ativa = await criarOrganizacao({ nome: 'Ativa', status: 'ATIVA' });
     const inativa = await criarOrganizacao({ nome: 'Inativa', status: 'INATIVA' });

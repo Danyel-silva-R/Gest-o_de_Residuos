@@ -16,6 +16,8 @@ export interface ArmazemDeSessao {
   ler(id: string): Promise<Sessao | null>;
   revogar(id: string): Promise<void>;
   revogarDoUsuario(usuarioId: string): Promise<number>;
+  /** Identificadores vivos (a busca inversa HMAC -> id vive no service). */
+  identificadores(): readonly string[];
   /** Limpa tudo (usado pelos testes; um adapter Redis pode ignorar). */
   limparTudo(): Promise<void>;
 }
@@ -31,6 +33,9 @@ export interface ArmazemDeRecuperacao {
   /** Consumo atomico: o token vale UMA vez. */
   consumir(token: string): Promise<RegistroDeRecuperacao | null>;
   invalidarDoUsuario(usuarioId: string): Promise<number>;
+  /** Tokens vivos (os testes usam como o e-mail entregaria o token). */
+  identificadores(): readonly string[];
+  limparTudo(): Promise<void>;
 }
 
 export interface TentativaDeLogin {
@@ -128,6 +133,10 @@ export class SessaoEmMemoria implements ArmazemDeSessao {
     this.itens.remover(id);
   }
 
+  identificadores(): readonly string[] {
+    return this.itens.identificadores();
+  }
+
   async revogarDoUsuario(usuarioId: string): Promise<number> {
     let revogadas = 0;
     for (const sessao of this.todas()) {
@@ -150,6 +159,10 @@ export class SessaoEmMemoria implements ArmazemDeSessao {
 }
 
 export class RecuperacaoEmMemoria implements ArmazemDeRecuperacao {
+  identificadores(): readonly string[] {
+    return this.itens.identificadores();
+  }
+
   async limparTudo(): Promise<void> {
     for (const token of this.itens.identificadores()) {
       this.itens.remover(token);
