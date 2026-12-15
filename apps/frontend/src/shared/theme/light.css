@@ -1,0 +1,22 @@
+:root {
+  color-scheme: light;
+  --shadow-panel: 0 2px 6px rgb(0 0 0 / 4%);
+  --primary: #166534;
+  --primary-hover: #14532d;
+  --primary-foreground: #ffffff;
+  --primary-subtle: #dcfce7;
+  --background: #f8fafc;
+  --surface: #ffffff;
+  --foreground: #0f172a;
+  --muted: #64748b;
+  --border: #e2e8f0;
+  --success: #15803d;
+  --warning: #b45309;
+  --error: #dc2626;
+  --information: #2563eb;
+  --muted-foreground: #475569;
+  --muted-background: #f1f5f9;
+  --input: #64748b;
+  --focus: #1d4ed8;
+  --purple: #7e22ce;
+}

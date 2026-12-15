@@ -1,0 +1,115 @@
+:root {
+  --danger-ink: #b91c1c;
+  --layer-modal: 40;
+  --layer-popup: 50;
+  --layer-toast: 60;
+  --secondary: var(--muted-background);
+  --secondary-foreground: var(--foreground);
+  --accent: var(--primary-subtle);
+  --accent-foreground: var(--primary);
+  --destructive: var(--error);
+  --ring: var(--focus);
+  --popover: var(--surface);
+  --popover-foreground: var(--foreground);
+  --disabled: var(--muted-foreground);
+  --selected: var(--primary);
+  --green: var(--success);
+  --blue: var(--information);
+  --amber: var(--warning);
+  --red: var(--error);
+  --gray: var(--muted-foreground);
+  --line: var(--border);
+  --ink: var(--foreground);
+  --destructive-foreground: white;
+  --overlay: rgb(0 0 0 / 55%);
+  --focus-size: 3px;
+  --focus-gap: 3px;
+  --stroke: 1px;
+  --duration: 140ms;
+  --ease-ui: ease-out;
+  --layer-skip: 20;
+  --layer-menu: 30;
+  --shadow-popup: 0 16px 48px rgb(0 0 0 / 24%);
+}
+:root[data-theme='dark'] {
+  --destructive-foreground: black;
+  --danger-ink: var(--error);
+}
+:root[data-contrast='high'] {
+  --danger-ink: var(--error);
+}
+@theme inline {
+  --color-danger-ink: var(--danger-ink);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-subtle: var(--primary-subtle);
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-error: var(--error);
+  --color-information: var(--information);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted-background: var(--muted-background);
+  --color-input: var(--input);
+  --color-focus: var(--focus);
+  --color-purple: var(--purple);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-ring: var(--ring);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-disabled: var(--disabled);
+  --color-selected: var(--selected);
+  --color-green: var(--green);
+  --color-blue: var(--blue);
+  --color-amber: var(--amber);
+  --color-red: var(--red);
+  --color-gray: var(--gray);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-overlay: var(--overlay);
+  --shadow-card: var(--shadow-panel);
+  --shadow-dialog: var(--shadow-popup);
+}
+@theme {
+  --font-sans: 'Inter Variable', system-ui, sans-serif;
+  --spacing: 0.25rem;
+  --radius-sm: 0.25rem;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.75rem;
+  --radius-2xl: 1rem;
+  --radius-circle: 9999px;
+  --text-title: 2rem;
+  --text-title--line-height: 1.25;
+  --text-title--font-weight: 600;
+  --text-page: 1.5rem;
+  --text-page--line-height: 1.25;
+  --text-page--font-weight: 600;
+  --text-section: 1.25rem;
+  --text-section--line-height: 1.25;
+  --text-section--font-weight: 600;
+  --text-card: 1rem;
+  --text-card--line-height: 1.5;
+  --text-card--font-weight: 600;
+  --text-body: 0.875rem;
+  --text-body--line-height: 1.5;
+  --text-body--font-weight: 400;
+  --text-button: 0.875rem;
+  --text-button--line-height: 1.5;
+  --text-button--font-weight: 500;
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1.5;
+  --text-caption--font-weight: 400;
+  --text-indicator: 2rem;
+  --text-indicator--line-height: 1.25;
+  --text-indicator--font-weight: 600;
+}

@@ -1,0 +1,93 @@
+@layer components {
+  .ui-switch {
+    appearance: none;
+    width: 2.75rem;
+    height: 1.5rem;
+    border: 2px solid var(--input);
+    border-radius: var(--radius-circle);
+    padding: 0.125rem;
+    background: var(--surface);
+    cursor: pointer;
+  }
+  .ui-switch::before {
+    content: '';
+    display: block;
+    height: 100%;
+    aspect-ratio: 1;
+    border-radius: inherit;
+    background: var(--foreground);
+  }
+  .ui-switch:checked {
+    background: var(--primary);
+    border-color: var(--primary);
+  }
+  .ui-switch:checked::before {
+    margin-inline-start: auto;
+    background: var(--primary-foreground);
+  }
+  .ui-switch:disabled {
+    border-style: dashed;
+    cursor: not-allowed;
+  }
+  .ui-backdrop {
+    position: fixed;
+    inset: 0;
+    background: var(--overlay);
+    z-index: var(--layer-modal);
+  }
+  .ui-popup {
+    z-index: var(--layer-popup);
+    max-width: calc(100vw - 24px);
+    overflow-wrap: anywhere;
+    border: 1px solid var(--input);
+    border-radius: var(--radius-xl);
+    box-shadow: var(--shadow-popup);
+    color: var(--popover-foreground);
+    background: var(--popover);
+    font: var(--text-body)/1.5 var(--font-sans);
+  }
+  .ui-modal {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: 28rem;
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: min(5vw, 1.5rem);
+  }
+  .ui-sheet {
+    inset: 0 0 0 auto;
+    transform: none;
+    max-height: 100dvh;
+    border-radius: 0;
+  }
+  .ui-toast {
+    position: fixed;
+    bottom: 12px;
+    right: 12px;
+    z-index: var(--layer-toast);
+    width: min(25rem, 100vw - 24px);
+    max-height: calc(100dvh - 24px);
+    overflow: auto;
+  }
+  .ui-toast:empty {
+    display: none;
+  }
+  @media (forced-colors: active) {
+    .ui-switch {
+      appearance: auto;
+    }
+    .ui-switch::before {
+      display: none;
+    }
+    [data-slot='button'],
+    .ui-popup {
+      border: 1px solid ButtonText;
+    }
+    [data-slot='button']:disabled {
+      border: 1px dashed GrayText;
+    }
+  }
+}
