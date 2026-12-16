@@ -2,11 +2,12 @@ import { Module } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { CommonModule } from '../../common/common.module';
 import { env } from '../../common/config/env.instance';
-import { LEITOR_DE_SESSAO } from '../../common/tenant/tenant.interceptor';
+import { LEITOR_DE_SESSAO, VERIFICADOR_DE_CSRF } from '../../common/tenant/tenant.interceptor';
 import { TenantInterceptor } from '../../common/tenant/tenant.interceptor';
 import { AuthController } from './auth.controller';
 import { ContasService, HashDeSenha } from './contas.service';
 import { CsrfService } from './csrf.service';
+import { ENTREGA_DE_RECUPERACAO, EntregaDeRecuperacaoPorAmbiente } from './entrega-de-recuperacao';
 import {
   ARMAZEM_DE_RECUPERACAO,
   ARMAZEM_DE_SESSAO,
@@ -16,7 +17,9 @@ import {
   TentativasEmMemoria,
 } from './estado';
 import { HashArgon2 } from './hash-argon2';
+import { LimiteDeCadastro } from './limite-de-cadastro';
 import { LoginService } from './login.service';
+import { PurgadorDeArmazens } from './purgador-de-armazens';
 import { RecuperacaoService } from './recuperacao.service';
 import { SessaoService } from './sessao.service';
 
@@ -41,12 +44,23 @@ import { SessaoService } from './sessao.service';
     { provide: ARMAZEM_DE_SESSAO, useClass: SessaoEmMemoria },
     { provide: ARMAZEM_DE_TENTATIVAS, useClass: TentativasEmMemoria },
     { provide: ARMAZEM_DE_RECUPERACAO, useClass: RecuperacaoEmMemoria },
+    {
+      // Sem provedor de e-mail (P-03): em dev o token vira arquivo local; nos
+      // demais ambientes nada e entregue e o token expira sem uso.
+      provide: ENTREGA_DE_RECUPERACAO,
+      useFactory: () => new EntregaDeRecuperacaoPorAmbiente(env),
+    },
+    LimiteDeCadastro,
     ContasService,
     LoginService,
     RecuperacaoService,
     CsrfService,
     SessaoService,
+    // C5: sem este timer, uma entrada vencida so sai do `Map` quando a mesma
+    // chave volta a ser lida (ou nunca sai).
+    PurgadorDeArmazens,
     { provide: LEITOR_DE_SESSAO, useExisting: SessaoService },
+    { provide: VERIFICADOR_DE_CSRF, useExisting: CsrfService },
     { provide: APP_INTERCEPTOR, useClass: TenantInterceptor },
   ],
   exports: [SessaoService, CsrfService],

@@ -20,6 +20,8 @@ export interface ArmazemDeSessao {
   identificadores(): readonly string[];
   /** Limpa tudo (usado pelos testes; um adapter Redis pode ignorar). */
   limparTudo(): Promise<void>;
+  /** Descarta o que ja venceu (timer do `PurgadorDeArmazens`). */
+  purgar(): number;
 }
 
 export interface RegistroDeRecuperacao {
@@ -36,6 +38,7 @@ export interface ArmazemDeRecuperacao {
   /** Tokens vivos (os testes usam como o e-mail entregaria o token). */
   identificadores(): readonly string[];
   limparTudo(): Promise<void>;
+  purgar(): number;
 }
 
 export interface TentativaDeLogin {
@@ -43,10 +46,14 @@ export interface TentativaDeLogin {
   bloqueadoAte: Date | null;
 }
 
+/** Contador de falhas por chave. O service decide as chaves (C4). */
 export interface ArmazemDeTentativas {
   ler(chave: string): Promise<TentativaDeLogin | null>;
   salvar(chave: string, tentativa: TentativaDeLogin): Promise<void>;
   limpar(chave: string): Promise<void>;
+  /** Registra uma falha em cada chave e poda a janela (escrita unica). */
+  registrarFalha(chaves: readonly string[], agora: Date, janelaMs: number): Promise<void>;
+  purgar(): number;
 }
 
 /** Token opaco de 256 bits em base64url (cookie de sessao / recuperacao). */
@@ -109,6 +116,20 @@ export const ARMAZEM_DE_SESSAO = 'ARMAZEM_DE_SESSAO';
 export const ARMAZEM_DE_TENTATIVAS = 'ARMAZEM_DE_TENTATIVAS';
 export const ARMAZEM_DE_RECUPERACAO = 'ARMAZEM_DE_RECUPERACAO';
 
+/**
+ * Janela padrao do contador de falhas: igual ao default de
+ * `LOGIN_JANELA_MINUTOS` (o login informa a janela configurada a cada escrita).
+ */
+const JANELA_DE_TENTATIVAS_MS = 5 * 60_000;
+
+/**
+ * Teto de chaves do contador em memoria. Cada chave e um e-mail ou um IP: 50
+ * mil cobre um municipio inteiro sob ataque e gasta poucos MB (C5).
+ */
+const TETO_DE_TENTATIVAS = 50_000;
+
+export const INTERVALO_DE_PURGA_MS = 60_000;
+
 export class SessaoEmMemoria implements ArmazemDeSessao {
   private readonly itens = new ArmazemEmMemoria<Sessao>();
 
@@ -153,6 +174,10 @@ export class SessaoEmMemoria implements ArmazemDeSessao {
     }
   }
 
+  purgar(): number {
+    return this.itens.purgar();
+  }
+
   private todas(): Sessao[] {
     return [...this.itens.identificadores()].map((id) => this.itens.obter(id)).filter(naoNulo);
   }
@@ -167,6 +192,10 @@ export class RecuperacaoEmMemoria implements ArmazemDeRecuperacao {
     for (const token of this.itens.identificadores()) {
       this.itens.remover(token);
     }
+  }
+
+  purgar(): number {
+    return this.itens.purgar();
   }
 
   private readonly itens = new ArmazemEmMemoria<RegistroDeRecuperacao>();
@@ -205,16 +234,91 @@ export class RecuperacaoEmMemoria implements ArmazemDeRecuperacao {
 export class TentativasEmMemoria implements ArmazemDeTentativas {
   private readonly itens = new Map<string, TentativaDeLogin>();
 
+  /**
+   * @param agora relogio injetavel (testes)
+   * @param teto maximo de chaves retidas: passou disso, sai a mais antiga
+   */
+  constructor(
+    private readonly agora: () => number = () => Date.now(),
+    private readonly teto: number = TETO_DE_TENTATIVAS,
+    private readonly janelaMs: number = JANELA_DE_TENTATIVAS_MS,
+  ) {}
+
   async ler(chave: string): Promise<TentativaDeLogin | null> {
-    return this.itens.get(chave) ?? null;
+    const registro = this.itens.get(chave);
+    if (!registro) {
+      return null;
+    }
+    // TTL na leitura: entrada sem falha recente (e sem bloqueio ativo) nao
+    // conta mais nada e sai do mapa na hora (C5).
+    const recentes = registro.falhas.filter(
+      (data) => data.getTime() + this.janelaMs > this.agora(),
+    );
+    const bloqueioAtivo =
+      registro.bloqueadoAte !== null && registro.bloqueadoAte.getTime() > this.agora();
+    if (recentes.length === 0 && !bloqueioAtivo) {
+      this.itens.delete(chave);
+      return null;
+    }
+    return { falhas: recentes, bloqueadoAte: registro.bloqueadoAte };
   }
 
   async salvar(chave: string, tentativa: TentativaDeLogin): Promise<void> {
     this.itens.set(chave, tentativa);
+    this.restringir();
   }
 
   async limpar(chave: string): Promise<void> {
     this.itens.delete(chave);
+  }
+
+  async registrarFalha(chaves: readonly string[], agora: Date, janelaMs: number): Promise<void> {
+    const inicio = agora.getTime() - janelaMs;
+    for (const chave of chaves) {
+      const recentes = (this.itens.get(chave)?.falhas ?? []).filter(
+        (data) => data.getTime() >= inicio,
+      );
+      this.itens.set(chave, { falhas: [...recentes, agora], bloqueadoAte: null });
+    }
+    this.restringir();
+  }
+
+  /** Remove as entradas vencidas (o timer do boot chama de tempos em tempos). */
+  purgar(): number {
+    let removidos = 0;
+    for (const [chave, registro] of this.itens) {
+      const viva =
+        registro.falhas.some((data) => data.getTime() + this.janelaMs > this.agora()) ||
+        (registro.bloqueadoAte !== null && registro.bloqueadoAte.getTime() > this.agora());
+      if (!viva) {
+        this.itens.delete(chave);
+        removidos += 1;
+      }
+    }
+    return removidos;
+  }
+
+  /** Usado pelos testes: contadores de uma execucao nao contaminam a seguinte. */
+  async limparTudo(): Promise<void> {
+    this.itens.clear();
+  }
+
+  get tamanho(): number {
+    return this.itens.size;
+  }
+
+  /**
+   * Teto de memoria: `Map` preserva a ordem de insercao, entao a primeira chave
+   * e a mais antiga. Sem teto, e-mails rotativos enchem o processo (C5).
+   */
+  private restringir(): void {
+    while (this.itens.size > this.teto) {
+      const maisAntiga = this.itens.keys().next();
+      if (maisAntiga.done) {
+        return;
+      }
+      this.itens.delete(maisAntiga.value);
+    }
   }
 }
 

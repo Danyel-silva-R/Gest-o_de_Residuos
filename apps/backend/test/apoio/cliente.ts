@@ -28,7 +28,23 @@ export async function fecharAplicacao(app: INestApplication): Promise<void> {
 export class Navegador {
   private cookies = new Map<string, string>();
 
-  constructor(private readonly app: INestApplication) {}
+  constructor(
+    private readonly app: INestApplication,
+    /**
+     * IP de origem: o throttle e por IP (C4). O bind local e fixo (o superagent
+     * conecta no loopback), por isso a origem viaja em `X-Forwarded-For`.
+     */
+    private readonly ip: string = '127.0.0.1',
+  ) {}
+
+  /** Requisicao que sai do `ip` deste navegador, com os cookies guardados. */
+  private pedido(): request.Agent {
+    return request(this.app.getHttpServer()) as unknown as request.Agent;
+  }
+
+  private comCabecalhos(teste: request.Test): request.Test {
+    return teste.set('Cookie', this.cabecalhoCookie()).set('X-Forwarded-For', this.ip);
+  }
 
   private cabecalhoCookie(): string {
     return [...this.cookies.entries()].map(([nome, valor]) => `${nome}=${valor}`).join('; ');
@@ -65,26 +81,20 @@ export class Navegador {
   }
 
   async pegarCsrf(): Promise<string> {
-    await request(this.app.getHttpServer())
-      .get('/api/v1/auth/csrf')
-      .set('Cookie', this.cabecalhoCookie())
+    await this.comCabecalhos(this.pedido().get('/api/v1/auth/csrf'))
       .expect(200)
       .then((resposta) => this.guardarCookies(resposta));
     return this.cookies.get('csrf') ?? '';
   }
 
   async get(caminho: string): Promise<request.Response> {
-    const resposta = await request(this.app.getHttpServer())
-      .get(caminho)
-      .set('Cookie', this.cabecalhoCookie());
+    const resposta = await this.comCabecalhos(this.pedido().get(caminho));
     this.guardarCookies(resposta);
     return resposta;
   }
 
   async post(caminho: string, corpo?: unknown, cabecalhos: Record<string, string> = {}) {
-    const resposta = await request(this.app.getHttpServer())
-      .post(caminho)
-      .set('Cookie', this.cabecalhoCookie())
+    const resposta = await this.comCabecalhos(this.pedido().post(caminho))
       .set(cabecalhos)
       .send(corpo as object);
     this.guardarCookies(resposta);

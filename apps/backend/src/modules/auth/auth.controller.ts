@@ -1,6 +1,5 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Post, Req, Res } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
-import { env } from '../../common/config/env.instance';
 import { Erros } from '../../common/errors/erros';
 import {
   obterIp,
@@ -18,14 +17,13 @@ import {
   esquemaRecuperacao,
 } from './dto';
 import { LoginService } from './login.service';
+import { LimiteDeCadastro } from './limite-de-cadastro';
 import { RecuperacaoService } from './recuperacao.service';
 import { SessaoService } from './sessao.service';
 
-/** Resposta de `POST /auth/password-reset`: prazo sempre; credencial so em `dev`. */
+/** Resposta de `POST /auth/password-reset`: so o prazo, nunca a credencial. */
 export interface RespostaDeRecuperacao {
   expiraEm: string;
-  /** Credencial de troca de senha — existe APENAS com `APP_ENV=dev` (P-03). */
-  devToken?: string;
 }
 
 @ApiTags('auth')
@@ -36,6 +34,7 @@ export class AuthController {
     private readonly login: LoginService,
     private readonly recuperacao: RecuperacaoService,
     private readonly sessao: SessaoService,
+    private readonly limiteDeCadastro: LimiteDeCadastro,
   ) {}
 
   @Post('register')
@@ -43,8 +42,11 @@ export class AuthController {
   @ApiOperation({ summary: 'Cadastro de usuario (cidadao ou futuro membro).' })
   async cadastrar(
     @Body() corpo: unknown,
+    @Req() requisicao: RequisicaoAutenticada,
     @Res({ passthrough: true }) _resposta: RespostaHttp,
   ): Promise<UsuarioAutenticado> {
+    // C5: cada cadastro custa um Argon2id de 64 MiB; o IP tem cota.
+    await this.limiteDeCadastro.consumir(obterIp(requisicao));
     const resultado = esquemaCadastro.safeParse(corpo);
     if (!resultado.success) {
       throw Erros.entradaInvalida(errosDeCampo(resultado.error));
@@ -68,6 +70,8 @@ export class AuthController {
 
     const { sessao } = await this.login.entrar(resultado.data, {
       organizacao: resultado.data.organization ?? null,
+      // C4: o contador de falhas e por (e-mail, IP) e por IP.
+      ip: obterIp(requisicao),
     });
     const usuario = await this.contas.buscarPorId(sessao.usuarioId);
     if (!usuario) {
@@ -106,13 +110,10 @@ export class AuthController {
     if (!resultado.success) {
       throw Erros.entradaInvalida(errosDeCampo(resultado.error));
     }
-    const { token, expiraEm } = await this.recuperacao.solicitar(resultado.data.email);
-    // Nao ha envio de e-mail nesta etapa (P-03). Em producao a resposta traz SO
-    // o prazo: o token vai pelo provedor de e-mail, nunca pela HTTP. Fora de
-    // producao ele volta como `devToken` — nome que denuncia o risco, e apenas
-    // em `APP_ENV=dev` (teste/homologacao ficam sem token, como producao).
-    const corpoBase = { expiraEm: expiraEm.toISOString() };
-    return env.appEnv === 'dev' ? { ...corpoBase, devToken: token } : corpoBase;
+    const { expiraEm } = await this.recuperacao.solicitar(resultado.data.email);
+    // C1: a resposta NUNCA carrega o token. O service o entrega por fora da
+    // HTTP (arquivo em dev, provedor de e-mail em producao — P-03).
+    return { expiraEm: expiraEm.toISOString() };
   }
 
   @Post('password-reset/confirm')

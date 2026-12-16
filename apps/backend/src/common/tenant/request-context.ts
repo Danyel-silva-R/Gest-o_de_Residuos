@@ -1,3 +1,4 @@
+import { env } from '../config/env.instance';
 import type { RegrasRota, PapelDeOrganizacao } from './scope.rules';
 import type { TenantScope } from '../../database/tenant-context';
 
@@ -8,6 +9,8 @@ export interface RequisicaoAutenticada {
   url?: string;
   method?: string;
   ip?: string;
+  /** Igual ao Express: `remoteAddress` do socket. */
+  socket?: { remoteAddress?: string | undefined };
   cookies?: Record<string, string>;
   headers: Record<string, string | string[] | undefined>;
   /** `true` quando a rota foi marcada com `@RotaPublica()`. */
@@ -28,8 +31,31 @@ export interface RespostaHttp {
   setHeader(nome: string, valor: string | string[]): void;
 }
 
+/**
+ * IP de origem (C4: o throttle e por IP).
+ *
+ * - `TRUST_PROXY` ligado: os primeiros proxies atras dos quais a API roda sao
+ *   confiaveis. Para `req.socket.remoteAddress` (loopback do container ou do
+ *   teste) ser aceito, o cabecalho precisa dizer que veio de uma rede de
+ *   proxies — `X-Forwarded-For` mais proximo primeiro.
+ * - Desligado (default): so o socket, nunca o cabecalho do cliente (um atacante
+ *   inventaria `X-Forwarded-For: 1.2.3.4` e escaparia de todo limite).
+ */
 export function obterIp(requisicao: RequisicaoAutenticada): string {
-  return requisicao.ip ?? 'desconhecido';
+  const doSocket = requisicao.socket?.remoteAddress ?? null;
+  if (!env.trustProxy) {
+    // `req.ip` do Express so existe quando ele confia no proxy; sem confianca,
+    // vale o socket (nunca o cabecalho: um atacante inventaria
+    // `X-Forwarded-For: 1.2.3.4` e escaparia de todo limite).
+    return requisicao.ip ?? doSocket ?? 'desconhecido';
+  }
+  const encaminhado = requisicao.headers['x-forwarded-for'];
+  const primeiro = (Array.isArray(encaminhado) ? encaminhado[0] : encaminhado)
+    ?.split(',')[0]
+    ?.trim();
+  return primeiro && primeiro.length > 0 && primeiro.length <= 60
+    ? primeiro
+    : (requisicao.ip ?? doSocket ?? 'desconhecido');
 }
 
 export function obterUserAgent(requisicao: RequisicaoAutenticada): string | undefined {

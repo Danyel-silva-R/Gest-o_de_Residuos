@@ -1,7 +1,17 @@
 import 'reflect-metadata';
+import fs from 'node:fs';
+import path from 'node:path';
 import type { INestApplication } from '@nestjs/common';
-import { bancoAdmin, criarUsuario, fecharBancoAdmin, limparBanco } from './apoio/banco';
+import {
+  bancoAdmin,
+  criarUsuario,
+  fecharBancoAdmin,
+  limparArmazens,
+  limparBanco,
+} from './apoio/banco';
 import { Navegador, subirAplicacao } from './apoio/cliente';
+import { lerTokenEntregue } from './apoio/recuperacao';
+import { CADASTROS_POR_IP } from '../src/modules/auth/limite-de-cadastro';
 import { env } from '../src/common/config/env.instance';
 import {
   ARMAZEM_DE_RECUPERACAO,
@@ -19,6 +29,8 @@ describe('auth (e2e)', () => {
 
   beforeEach(async () => {
     await limparBanco();
+    // Contadores de throttle: cada teste começa com o mapa vazio.
+    await limparArmazens(app);
   });
 
   afterAll(async () => {
@@ -39,6 +51,34 @@ describe('auth (e2e)', () => {
     expect(resposta.status).toBe(403);
     expect(resposta.body.code).toBe('CsrfInvalid');
     expect(await bancoAdmin().usuario.count()).toBe(0);
+  });
+
+  it('recusa cookie CSRF forjado (assinatura HMAC conferida) e aceita o legitimo', async () => {
+    // Cookie e cabecalho iguais, mas o valor nao tem a tag HMAC do servidor:
+    // antes do C2 essa injecao passava no double-submit.
+    const forjado = 'a'.repeat(43);
+    const navegador = new Navegador(app);
+    navegador.definirCookie('csrf', forjado);
+
+    const resposta = await navegador.post(
+      '/api/v1/auth/register',
+      { nome: 'Forjado', email: 'forjado@exemplo.com', senha: 'Senha@123' },
+      { 'X-CSRF-Token': forjado },
+    );
+
+    expect(resposta.status).toBe(403);
+    expect(resposta.body.code).toBe('CsrfInvalid');
+    expect(await bancoAdmin().usuario.count()).toBe(0);
+
+    // O cookie emitido pelo servidor continua valendo.
+    const legitimo = new Navegador(app);
+    await legitimo.pegarCsrf();
+    const sucesso = await legitimo.postComCsrf('/api/v1/auth/register', {
+      nome: 'Legitimo',
+      email: 'legitimo@exemplo.com',
+      senha: 'Senha@123',
+    });
+    expect(sucesso.status).toBe(201);
   });
 
   it('cadastra com Argon2id e nunca devolve o hash', async () => {
@@ -62,6 +102,35 @@ describe('auth (e2e)', () => {
     expect(usuario?.senhaHash.startsWith('$argon2id$v=19$')).toBe(true);
   });
 
+  it('cadastro tem cota por IP (cada um custa um Argon2id)', async () => {
+    const ip = '198.51.100.40';
+    const cadastrar = async (indice: number) => {
+      const navegador = new Navegador(app, ip);
+      await navegador.pegarCsrf();
+      return navegador.postComCsrf('/api/v1/auth/register', {
+        nome: `Cidadao ${indice}`,
+        email: `cota${indice}@exemplo.com`,
+        senha: 'Senha@123',
+      });
+    };
+
+    for (let indice = 0; indice < CADASTROS_POR_IP; indice += 1) {
+      expect((await cadastrar(indice)).status).toBe(201);
+    }
+
+    // O sexto cadastro do mesmo IP cai antes de gastar CPU.
+    const excedente = await cadastrar(CADASTROS_POR_IP);
+    expect(excedente.status).toBe(429);
+    expect(Number(excedente.headers['retry-after'])).toBeGreaterThan(0);
+
+    // O usuario do cadastro recusado nao existe.
+    const criado = await bancoAdmin().usuario.findUnique({
+      where: { email: `cota${CADASTROS_POR_IP}@exemplo.com` },
+      select: { id: true },
+    });
+    expect(criado).toBeNull();
+  });
+
   it('login emite cookie HttpOnly (sem Secure fora de producao) e abre sessao', async () => {
     const usuario = await criarUsuario({ email: 'login@exemplo.com' });
     const navegador = new Navegador(app);
@@ -80,6 +149,47 @@ describe('auth (e2e)', () => {
     expect(sessao).not.toContain('Secure');
     expect(navegador.cookie('sid')).toBeTruthy();
     expect(resposta.body.usuario).not.toHaveProperty('senhaHash');
+  });
+
+  it('com COOKIE_SEGURO os cookies ganham Secure e o prefixo __Host- (C9)', async () => {
+    const usuario = await criarUsuario({ email: 'seguro@exemplo.com' });
+    const original = env.cookieSeguro;
+
+    try {
+      // Em homologacao HTTPS o cookie sai Secure mesmo sem ser producao: o
+      // esquema manda, o nome do ambiente nao. O CSRF e double-submit: o nome
+      // do cookie muda junto, entao o navegador de teste le `__Host-csrf`.
+      Object.assign(env, { cookieSeguro: true });
+
+      const navegador = new Navegador(app, '198.51.100.90');
+      await navegador.pegarCsrf();
+      const tokenCsrf = navegador.cookie('__Host-csrf');
+      expect(tokenCsrf).toBeTruthy();
+
+      const resposta = await navegador.post('/api/v1/auth/login', {
+        email: usuario.email,
+        senha: usuario.senha,
+      });
+      expect(resposta.status).toBe(403); // sem X-CSRF-Token: nada de sessao
+
+      const login = await navegador.post(
+        '/api/v1/auth/login',
+        { email: usuario.email, senha: usuario.senha },
+        { 'X-CSRF-Token': tokenCsrf ?? '' },
+      );
+
+      expect(login.status).toBe(200);
+      const cookies = login.headers['set-cookie'] as unknown as string[];
+      for (const nome of ['__Host-sid', '__Host-csrf']) {
+        const cookie = cookies.find((item) => item.startsWith(`${nome}=`));
+        expect(cookie).toBeDefined();
+        expect(cookie).toContain('Secure');
+        expect(cookie).not.toContain('Domain=');
+        expect(cookie).toContain('Path=/');
+      }
+    } finally {
+      Object.assign(env, { cookieSeguro: original });
+    }
   });
 
   it('csrf legivel pelo front (sem HttpOnly) e sid opaco (com HttpOnly)', async () => {
@@ -152,6 +262,71 @@ describe('auth (e2e)', () => {
     expect(tokenAntigo).toBeTruthy();
   });
 
+  it('throttle por (e-mail, IP) e global por IP conta mesmo com e-mails rotativos', async () => {
+    const ip = '203.0.113.77';
+
+    // E-mails DIFERENTES do mesmo IP: cada um tem contador de conta proprio,
+    // mas o contador do IP soma todos — o credential stuffing para no limite
+    // (o mesmo `LOGIN_MAX_TENTATIVAS` da conta: e-mail rotativo nao ganha folga).
+    const limite = env.loginMaxTentativas;
+    const rotativos = Array.from({ length: limite }, (_, indice) => {
+      return `rotativo${indice}@exemplo.com`;
+    });
+    for (const email of rotativos) {
+      const navegador = new Navegador(app, ip);
+      await navegador.pegarCsrf();
+      const falha = await navegador.postComCsrf('/api/v1/auth/login', {
+        email,
+        senha: 'senha-errada',
+      });
+      expect(falha.status).toBe(401);
+    }
+
+    // O endereco inteiro cai, mesmo com um e-mail novo e a senha certa.
+    const sexta = new Navegador(app, ip);
+    await sexta.pegarCsrf();
+    const bloqueada = await sexta.postComCsrf('/api/v1/auth/login', {
+      email: 'novo@exemplo.com',
+      senha: 'Senha@123',
+    });
+    expect(bloqueada.status).toBe(429);
+    expect(Number(bloqueada.headers['retry-after'])).toBeGreaterThan(0);
+
+    // Outra conta, outro IP: continua entrando (o bloqueio e do atacante, nao
+    // da API). Uma conta legitima de outro endereco nunca e atingida.
+    const outraConta = await criarUsuario({ email: 'segura@exemplo.com' });
+    const outroIp = new Navegador(app, '198.51.100.20');
+    await outroIp.pegarCsrf();
+    const legitimo = await outroIp.postComCsrf('/api/v1/auth/login', {
+      email: outraConta.email,
+      senha: outraConta.senha,
+    });
+    expect(legitimo.status).toBe(200);
+  });
+
+  it('cinco falhas na mesma conta derrubam a sexta, mesmo de outro IP', async () => {
+    const usuario = await criarUsuario({ email: 'travada@exemplo.com' });
+
+    for (let tentativa = 0; tentativa < 5; tentativa += 1) {
+      const navegador = new Navegador(app, `198.51.100.${10 + tentativa}`);
+      await navegador.pegarCsrf();
+      const falha = await navegador.postComCsrf('/api/v1/auth/login', {
+        email: usuario.email,
+        senha: 'senha-errada',
+      });
+      expect(falha.status).toBe(401);
+    }
+
+    // Mesma conta, IP novo: o contador por conta nao deixa passar.
+    const outroIp = new Navegador(app, '198.51.100.99');
+    await outroIp.pegarCsrf();
+    const bloqueada = await outroIp.postComCsrf('/api/v1/auth/login', {
+      email: usuario.email,
+      senha: usuario.senha,
+    });
+    expect(bloqueada.status).toBe(429);
+  });
+
   it('bloqueia a sexta tentativa com 429 e Retry-After', async () => {
     const usuario = await criarUsuario({ email: 'forca-bruta@exemplo.com' });
     const navegador = new Navegador(app);
@@ -178,23 +353,26 @@ describe('auth (e2e)', () => {
     const navegador = new Navegador(app);
     await navegador.pegarCsrf();
 
-    const pedido = await navegador.postComCsrf('/api/v1/auth/password-reset', {
-      email: usuario.email,
-    });
-    expect(pedido.status).toBe(201);
-    // Sem provedor de e-mail (P-03), a credencial NUNCA volta como `token`: em
-    // producao/teste so o prazo; a unica excecao e `APP_ENV=dev` e ai o nome
-    // denuncia o risco (`devToken`).
-    expect(pedido.body).not.toHaveProperty('token');
-    expect(pedido.body).not.toHaveProperty('devToken');
-    expect(typeof (pedido.body as { expiraEm?: string }).expiraEm).toBe('string');
+    // A entrega em arquivo existe so em `dev` (P-03); fora dele nada e escrito
+    // e o token so iria pelo provedor de e-mail. O teste assume `dev` e o fluxo
+    // real: pedir, ler o arquivo entregue, confirmar, e reutilizar.
+    const original = env.appEnv;
+    Object.assign(env, { appEnv: 'dev' });
+    let token: string;
+    try {
+      const pedido = await navegador.postComCsrf('/api/v1/auth/password-reset', {
+        email: usuario.email,
+      });
+      expect(pedido.status).toBe(201);
+      // C1: a resposta NUNCA carrega a credencial, em ambiente nenhum.
+      expect(Object.keys(pedido.body).sort()).toEqual(['expiraEm']);
+      expect(JSON.stringify(pedido.body)).not.toMatch(/token/i);
 
-    // Sem e-mail nesta etapa, o teste de ponta a ponta pega o token no armazem
-    // (fora de producao isso equivale ao que o e-mail entregaria ao usuario).
-    const armazemRecuperacao = app.get<ArmazemDeRecuperacao>(ARMAZEM_DE_RECUPERACAO);
-    const registros = armazemRecuperacao.identificadores();
-    const token = registros[registros.length - 1] as string;
-    expect(typeof token).toBe('string');
+      token = lerTokenEntregue(usuario.email);
+      expect(typeof token).toBe('string');
+    } finally {
+      Object.assign(env, { appEnv: original });
+    }
 
     const confirmacao = await navegador.postComCsrf('/api/v1/auth/password-reset/confirm', {
       token,
@@ -236,6 +414,15 @@ describe('auth (e2e)', () => {
       Object.assign(ambiente, { appEnv: 'producao' });
       const navegador = new Navegador(app);
       await navegador.pegarCsrf();
+
+      // Remove qualquer entrega anterior: em producao nada pode ser escrito.
+      const pasta = path.join(process.cwd(), 'tmp', 'recuperacao');
+      if (fs.existsSync(pasta)) {
+        for (const arquivo of fs.readdirSync(pasta)) {
+          fs.rmSync(path.join(pasta, arquivo), { force: true });
+        }
+      }
+
       const pedido = await navegador.postComCsrf('/api/v1/auth/password-reset', {
         email: usuario.email,
       });
@@ -243,6 +430,7 @@ describe('auth (e2e)', () => {
       expect(pedido.status).toBe(201);
       expect(Object.keys(pedido.body).sort()).toEqual(['expiraEm']);
       expect(JSON.stringify(pedido.body)).not.toMatch(/token/i);
+      expect(fs.existsSync(pasta) ? fs.readdirSync(pasta) : []).toEqual([]);
     } finally {
       Object.assign(ambiente, { appEnv: original });
     }
@@ -260,5 +448,56 @@ describe('auth (e2e)', () => {
     });
 
     expect(resposta.status).toBe(409);
+  });
+
+  it('login nao revela se o e-mail existe (mesma resposta, mesmo tempo)', async () => {
+    const existente = await criarUsuario({ email: 'existe@exemplo.com' });
+    const desconhecido = 'nao-existe@exemplo.com';
+
+    // Uma rodada: devolve a resposta e o tempo total do pedido (Argon2id
+    // incluso). Cada rodada usa um IP proprio para nao encostar no throttle.
+    const tentar = async (email: string, rodada: number) => {
+      const navegador = new Navegador(
+        app,
+        `198.51.100.${60 + rodada * 2 + (email === desconhecido ? 1 : 0)}`,
+      );
+      await navegador.pegarCsrf();
+      const inicio = process.hrtime.bigint();
+      const resposta = await navegador.postComCsrf('/api/v1/auth/login', {
+        email,
+        senha: 'Enganosa@123',
+      });
+      const ms = Number(process.hrtime.bigint() - inicio) / 1e6;
+      return { resposta, ms };
+    };
+
+    const comConta = await tentar(existente.email, 0);
+    const semConta = await tentar(desconhecido, 0);
+
+    // Codigo, mensagem e campos identicos: nada distingue as duas respostas.
+    expect(semConta.resposta.status).toBe(comConta.resposta.status);
+    expect(semConta.resposta.status).toBe(401);
+    expect(Object.keys(semConta.resposta.body).sort()).toEqual(
+      Object.keys(comConta.resposta.body).sort(),
+    );
+    expect(semConta.resposta.body.message).toBe(comConta.resposta.body.message);
+
+    // Sem oraculo de tempo: e-mail desconhecido tambem paga o Argon2id. Uma
+    // medida unica varia com GC/JIT e com a maquina sob carga, entao a prova e
+    // por mediana de varias rodadas. A faixa e larga de proposito: ela exclui
+    // "pulou o hash" (o Argon2id e a maior parte do pedido), nao 5 ms de ruido.
+    const mediana = async (email: string): Promise<number> => {
+      const amostras: number[] = [];
+      for (let rodada = 1; rodada <= 5; rodada += 1) {
+        amostras.push((await tentar(email, rodada)).ms);
+      }
+      amostras.sort((a, b) => a - b);
+      return amostras[Math.floor(amostras.length / 2)] ?? 0;
+    };
+
+    const tempoComConta = await mediana(existente.email);
+    const tempoSemConta = await mediana(desconhecido);
+    expect(tempoSemConta).toBeGreaterThan(tempoComConta / 3);
+    expect(tempoSemConta).toBeLessThan(tempoComConta * 3);
   });
 });

@@ -1,12 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { Erros } from '../../common/errors/erros';
+import { ErroDeAplicacao, Erros } from '../../common/errors/erros';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import type { PapelDeOrganizacao } from '../../common/tenant/scope.rules';
 import type { DadosCadastro } from './dto';
 import { ARMAZEM_DE_SESSAO, type ArmazemDeSessao, type Sessao } from './estado';
 
-/** Custo Argon2id fixado na instancia (configurado em `env.argon2`). */
-export interface ParametrosArgon2 {
+/** Custo Argon2id fixado na instancia (configurado em `env.argon2`). */ export interface ParametrosArgon2 {
   memoriaKib: number;
   iteracoes: number;
   paralelismo: number;
@@ -34,6 +33,14 @@ export interface ResultadoLogin {
   sessao: Sessao;
 }
 
+/**
+ * Recusa do cadastro que nao diz o motivo (C7): o mesmo 409 para "e-mail ja
+ * cadastrado" e para qualquer outra falha de escrita.
+ */
+function cadastroRecusado(): ErroDeAplicacao {
+  return Erros.conflito('Cadastro nao concluido. Se voce ja tem conta, entre com ela.');
+}
+
 @Injectable()
 export class ContasService {
   constructor(
@@ -42,30 +49,43 @@ export class ContasService {
     @Inject(ARMAZEM_DE_SESSAO) private readonly armazemDeSessao: ArmazemDeSessao,
   ) {}
 
-  /** Cadastro: cria `usuario` (tabela global, sem RLS) e devolve so dados publicos. */
+  /**
+   * Cadastro: cria `usuario` (tabela global, sem RLS) e devolve so dados
+   * publicos.
+   *
+   * C7: a resposta nunca confirma que o e-mail ja tem conta. O Argon2id e
+   * gasto nos dois caminhos (mesmo tempo) e o codigo/mensagem sao os mesmos de
+   * uma recusa por qualquer motivo — quem descobre "ja cadastrado" e o e-mail
+   * que o proprio usuario informou.
+   */
   async cadastrar(dados: DadosCadastro): Promise<UsuarioAutenticado> {
+    const senhaHash = await this.hash.gerar(dados.senha);
     const existente = await this.prisma.usuario.findUnique({
       where: { email: dados.email },
       select: { id: true },
     });
     if (existente) {
-      throw Erros.conflito('E-mail ja cadastrado.');
+      throw cadastroRecusado();
     }
 
-    const senhaHash = await this.hash.gerar(dados.senha);
-    const usuario = await this.prisma.usuario.create({
-      data: { nome: dados.nome, email: dados.email, senhaHash },
-      select: { id: true, nome: true, email: true, criadoEm: true },
-    });
+    try {
+      const usuario = await this.prisma.usuario.create({
+        data: { nome: dados.nome, email: dados.email, senhaHash },
+        select: { id: true, nome: true, email: true, criadoEm: true },
+      });
 
-    return {
-      id: usuario.id,
-      nome: usuario.nome,
-      email: usuario.email,
-      criadoEm: usuario.criadoEm.toISOString(),
-      papel: null,
-      organizationId: null,
-    };
+      return {
+        id: usuario.id,
+        nome: usuario.nome,
+        email: usuario.email,
+        criadoEm: usuario.criadoEm.toISOString(),
+        papel: null,
+        organizationId: null,
+      };
+    } catch {
+      // Corrida entre dois cadastros do mesmo e-mail: a resposta e a mesma.
+      throw cadastroRecusado();
+    }
   }
 
   /** Dados publicos do usuario logado (nunca o hash). */

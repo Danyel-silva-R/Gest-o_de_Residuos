@@ -13,3 +13,5 @@ if (!teste) {
 process.env.DATABASE_URL = teste;
 process.env.APP_ENV = 'teste';
 process.env.LOG_LEVEL = 'error';
+// O teste injeta a origem em X-Forwarded-For (throttle por IP, C4).
+process.env.TRUST_PROXY = 'true';

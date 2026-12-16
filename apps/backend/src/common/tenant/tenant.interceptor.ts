@@ -9,7 +9,13 @@ import {
 import { Reflector } from '@nestjs/core';
 import type { Observable } from 'rxjs';
 import { Erros } from '../errors/erros';
-import { decidirEscopo, organizationIdDaUrl, ROTA_PADRAO, type RegrasRota } from './scope.rules';
+import {
+  decidirEscopo,
+  ehUuid,
+  organizationIdDaUrl,
+  ROTA_PADRAO,
+  type RegrasRota,
+} from './scope.rules';
 import {
   COOKIE_CSRF,
   COOKIE_SESSAO,
@@ -25,6 +31,17 @@ import { TenantService } from './tenant.service';
  * auth registra este provider (evita dependencia circular).
  */
 export const LEITOR_DE_SESSAO = Symbol('LEITOR_DE_SESSAO');
+
+/**
+ * Dependencia do interceptor: quem sabe conferir o cookie CSRF (inclusive a
+ * assinatura HMAC). Registrado por `AuthModule`, que e dono do `CsrfService`.
+ */
+export const VERIFICADOR_DE_CSRF = Symbol('VERIFICADOR_DE_CSRF');
+
+export interface VerificadorDeCsrf {
+  /** `true` somente se cookie e cabecalho batem E a assinatura e do servidor. */
+  conferir(cookie: string | undefined, cabecalho: string | undefined): boolean;
+}
 
 const METODOS_QUE_MUDAM_DADOS = ['POST', 'PUT', 'PATCH', 'DELETE'];
 
@@ -43,6 +60,7 @@ export class TenantInterceptor implements NestInterceptor {
     private readonly reflector: Reflector,
     private readonly tenantService: TenantService,
     @Inject(LEITOR_DE_SESSAO) private readonly leitorDeSessao: LeitorDeSessao,
+    @Inject(VERIFICADOR_DE_CSRF) private readonly verificadorDeCsrf: VerificadorDeCsrf,
   ) {}
 
   async intercept(contexto: ExecutionContext, proximo: CallHandler): Promise<Observable<unknown>> {
@@ -64,7 +82,13 @@ export class TenantInterceptor implements NestInterceptor {
     // `membro_organizacao` tem RLS por tenant: a consulta precisa de um
     // candidato a tenant (o da URL e, na falta dele, o ativo da sessao). O
     // vinculo devolvido e o que sera aplicado as consultas do handler.
+    // C8: `organizationId` na URL que nao e UUID responde 404 ANTES de qualquer
+    // consulta. Sem isso a comparacao com o vinculo era pulada (segmento
+    // inventado devolvia os dados do proprio chamador).
     const orgDaUrl = organizationIdDaUrl(requisicao.originalUrl ?? requisicao.url);
+    if (orgDaUrl !== null && !ehUuid(orgDaUrl)) {
+      throw Erros.naoEncontrado('Organizacao nao encontrada.');
+    }
     const vinculo = sessao
       ? await this.tenantService.resolverVinculo(sessao.usuarioId, [orgDaUrl, sessao.tenantId])
       : null;
@@ -113,15 +137,18 @@ export class TenantInterceptor implements NestInterceptor {
   }
 
   /**
-   * CSRF: o cookie `csrf` precisa existir e o cabecalho `X-CSRF-Token` precisa
-   * ser exatamente o valor dele (double submit cookie). Sem valor, 403 e nada
-   * e gravado — o guard corta antes do controller.
+   * CSRF: o cookie `csrf` precisa existir, o cabecalho `X-CSRF-Token` precisa ser
+   * exatamente o valor dele (double submit) **e** o token precisa carregar a
+   * assinatura HMAC do servidor (`CsrfService.conferir`). Sem valor ou com
+   * assinatura invalida: 403 e nada e gravado — o guard corta antes do controller.
    */
   csrfValido(requisicao: RequisicaoAutenticada): boolean {
     const cookie = lerCookie(requisicao, this.nomeCsrf());
     const cabecalho = requisicao.headers['x-csrf-token'];
-    const token = typeof cabecalho === 'string' ? cabecalho.trim() : '';
-    return cookie !== undefined && token.length >= 16 && token === cookie;
+    return this.verificadorDeCsrf.conferir(
+      cookie,
+      typeof cabecalho === 'string' ? cabecalho.trim() : undefined,
+    );
   }
 
   nomeCsrf(): string {

@@ -34,9 +34,24 @@ export interface ConfiguracaoAmbiente {
   recuperacaoExpiraMinutos: number;
   argon2: { memoriaKib: number; iteracoes: number; paralelismo: number };
   logLevel: 'debug' | 'info' | 'warn' | 'error';
+  /** API atras de proxy reverso confiavel: aceita o IP de X-Forwarded-For. */
+  trustProxy: boolean;
   workerAtivo: boolean;
-  /** `true` em producao: cookie de sessao e CSRF com Secure. */
+  /** `true` com `COOKIE_SEGURO` (ou origens HTTPS): cookie de sessao e CSRF com Secure. */
   cookieSeguro: boolean;
+}
+
+/**
+ * C9: `Secure`/`__Host-` seguem o ESQUEMA do front, nunca o nome do ambiente.
+ * Todas as origens em `https://` -> `true`; qualquer `http://` (ou nada) ->
+ * `false`, porque um cookie `Secure` seria descartado pelo navegador.
+ */
+export function ehEsquemaSeguro(origensCsv: string): boolean {
+  const origens = origensCsv
+    .split(',')
+    .map((origem) => origem.trim())
+    .filter((origem) => origem.length > 0);
+  return origens.length > 0 && origens.every((origem) => origem.startsWith('https://'));
 }
 
 /** Nome do papel do PostgreSQL a partir da URL (primeiro componente). */
@@ -80,10 +95,22 @@ function numeroForaDoIntervalo(valor: string | undefined): boolean {
 }
 
 const schema = z.object({
-  APP_ENV: z.enum(['dev', 'teste', 'homologacao', 'producao']).default('dev'),
+  // Sem default: um deploy sem APP_ENV subiria como "dev" e, antes desta
+  // correcao, entregaria token de reset por HTTP. Ausente = erro de boot.
+  APP_ENV: z.enum(['dev', 'teste', 'homologacao', 'producao']),
   PORT: inteiro(1, 65535, 3001),
   APP_PORT: z.string().optional(),
   CORS_ORIGINS: z.string().default('http://localhost:3000'),
+  /**
+   * C9: `Secure`/`__Host-` nos cookies. Sem valor, vale o esquema das origens
+   * do front (`https://` -> `true`). Em homologacao sobre HTTP fica `false`,
+   * porque um cookie `Secure` simplesmente nao volta pelo HTTP; em producao o
+   * esquema ja e HTTPS (validado abaixo).
+   */
+  COOKIE_SEGURO: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((valor) => (valor === undefined ? undefined : valor === 'true')),
   DATABASE_URL: urlPostgres,
   MIGRATION_DATABASE_URL: urlPostgres,
   PLATFORM_DATABASE_URL: urlPostgres,
@@ -97,6 +124,11 @@ const schema = z.object({
   ARGON2_ITERACOES: inteiro(1, 20, 3),
   ARGON2_PARALELISMO: inteiro(1, 16, 1),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
+  /** `true` quando a API roda atras de proxy reverso confiavel (X-Forwarded-For). */
+  TRUST_PROXY: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((valor) => valor === 'true'),
   WORKER_ATIVO: z
     .enum(['true', 'false'])
     .default('true')
@@ -168,6 +200,11 @@ export function validarAmbiente(entrada: NodeJS.ProcessEnv): ConfiguracaoAmbient
 
   const { origens, problemas: problemasCors } = listaDeOrigens(dados.CORS_ORIGINS);
   problemas.push(...problemasCors);
+  // C9: com `COOKIE_SEGURO=true` o navegador so devolve o cookie por HTTPS; um
+  // front em HTTP nao autentica ninguem. Falha no boot, nao em runtime.
+  if (dados.COOKIE_SEGURO === true && origens.some((origem) => origem.startsWith('http://'))) {
+    problemas.push('COOKIE_SEGURO=true exige origens HTTPS em CORS_ORIGINS');
+  }
   if (dados.APP_ENV === 'producao' && origens.some((origem) => origem.startsWith('http://'))) {
     problemas.push('APP_ENV=producao exige origens HTTPS em CORS_ORIGINS');
   }
@@ -199,7 +236,11 @@ export function validarAmbiente(entrada: NodeJS.ProcessEnv): ConfiguracaoAmbient
       paralelismo: dados.ARGON2_PARALELISMO,
     },
     logLevel: dados.LOG_LEVEL,
+    trustProxy: dados.TRUST_PROXY,
     workerAtivo: dados.WORKER_ATIVO,
-    cookieSeguro: dados.APP_ENV === 'producao',
+    // C9: o esquema, nao o nome do ambiente, decide `Secure`/`__Host-`. Em
+    // `homologacao` por HTTP o default e `false` (cookie nao voa em claro),
+    // mas quem sobe HTTPS em homologacao liga `COOKIE_SEGURO=true`.
+    cookieSeguro: dados.COOKIE_SEGURO ?? ehEsquemaSeguro(dados.CORS_ORIGINS),
   };
 }

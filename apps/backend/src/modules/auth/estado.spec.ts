@@ -1,56 +1,83 @@
-import { ArmazemEmMemoria, RecuperacaoEmMemoria, SessaoEmMemoria } from './estado';
+import { TentativasEmMemoria } from './estado';
 
-describe('armazem em memoria com TTL', () => {
-  it('some com o item quando o TTL vence', () => {
-    let agora = 1_000;
-    const armazem = new ArmazemEmMemoria<{ expiraEm: Date }>(() => agora);
-    armazem.definir('a', { expiraEm: new Date(2_000) });
+/**
+ * C5: o armazem de tentativas nao pode crescer sem limite. Um atacante que
+ * rotaciona e-mails enche o mapa; uma entrada vencida tem que sair sozinha.
+ */
+describe('TentativasEmMemoria (C5)', () => {
+  const JANELA = 5 * 60_000;
+  const agora = new Date('2026-01-01T12:00:00.000Z');
+  const depois = (ms: number) => new Date(agora.getTime() + ms);
 
-    expect(armazem.obter('a')).not.toBeNull();
-    agora = 2_000;
-    expect(armazem.obter('a')).toBeNull();
-    expect(armazem.identificadores()).toEqual([]);
-  });
-});
+  it('descarta a entrada quando a ultima falha sai da janela', async () => {
+    let relogio = agora.getTime();
+    const armazem = new TentativasEmMemoria(() => relogio);
+    await armazem.registrarFalha(['a@exemplo.com'], agora, JANELA);
+    expect(await armazem.ler('a@exemplo.com')).not.toBeNull();
 
-describe('sessao em memoria', () => {
-  it('cria, le e revoga a sessao do usuario', async () => {
-    const armazem = new SessaoEmMemoria();
-    const sessao = await armazem.criar('usuario-1', 60_000);
-
-    expect(sessao.id.length).toBeGreaterThanOrEqual(40);
-    expect(await armazem.ler(sessao.id)).toMatchObject({ usuarioId: 'usuario-1' });
-
-    await armazem.revogar(sessao.id);
-    expect(await armazem.ler(sessao.id)).toBeNull();
+    relogio = depois(JANELA + 1).getTime();
+    expect(await armazem.ler('a@exemplo.com')).toBeNull();
+    expect(armazem.tamanho).toBe(0);
   });
 
-  it('revoga todas as sessoes do usuario (logout global na troca de senha)', async () => {
-    const armazem = new SessaoEmMemoria();
-    const primeira = await armazem.criar('usuario-1', 60_000);
-    const segunda = await armazem.criar('usuario-1', 60_000);
+  it('mantem a entrada viva enquanto houver falha recente', async () => {
+    let relogio = agora.getTime();
+    const armazem = new TentativasEmMemoria(() => relogio);
+    await armazem.registrarFalha(['b@exemplo.com'], agora, JANELA);
+    await armazem.registrarFalha(['b@exemplo.com'], depois(JANELA - 1), JANELA);
 
-    expect(await armazem.revogarDoUsuario('usuario-1')).toBe(2);
-    expect(await armazem.ler(primeira.id)).toBeNull();
-    expect(await armazem.ler(segunda.id)).toBeNull();
-  });
-});
+    // Uma falha ainda dentro da janela mantem a entrada viva.
+    relogio = depois(JANELA + 1).getTime();
+    const registro = await armazem.ler('b@exemplo.com');
+    expect(registro?.falhas).toHaveLength(1);
 
-describe('token de recuperacao de senha', () => {
-  it('vale uma unica vez', async () => {
-    const armazem = new RecuperacaoEmMemoria();
-    const registro = await armazem.criar('usuario-1', 60_000);
-
-    expect(await armazem.consumir(registro.token)).toMatchObject({ usuarioId: 'usuario-1' });
-    expect(await armazem.consumir(registro.token)).toBeNull();
+    // Nenhuma recente: a entrada sai do mapa.
+    relogio = depois(JANELA * 2 + 10).getTime();
+    expect(await armazem.ler('b@exemplo.com')).toBeNull();
+    expect(armazem.tamanho).toBe(0);
   });
 
-  it('recusa token desconhecido e descarta o expirado', async () => {
-    const armazem = new RecuperacaoEmMemoria();
+  it('nao passa do teto de entradas (descarta a mais antiga)', async () => {
+    let relogio = agora.getTime();
+    const armazem = new TentativasEmMemoria(() => relogio, 3);
 
-    expect(await armazem.consumir('nao-existe')).toBeNull();
-    const registro = await armazem.criar('usuario-1', 1);
-    await new Promise((resolver) => setTimeout(resolver, 5));
-    expect(await armazem.consumir(registro.token)).toBeNull();
+    for (const chave of ['t1', 't2', 't3', 't4']) {
+      await armazem.registrarFalha([chave], new Date(relogio), JANELA);
+      relogio += 1;
+    }
+
+    expect(armazem.tamanho).toBe(3);
+    // A primeira a entrar foi a primeira a sair; as recentes continuam.
+    expect(await armazem.ler('t1')).toBeNull();
+    expect(await armazem.ler('t4')).not.toBeNull();
+  });
+
+  it('purgar remove as vencidas e o mapa volta a crescer do zero', async () => {
+    let relogio = agora.getTime();
+    const armazem = new TentativasEmMemoria(() => relogio, 1_000);
+
+    // 50 chaves: o teto as poda durante a escrita.
+    relogio = agora.getTime();
+    for (let indice = 0; indice < 50; indice += 1) {
+      await armazem.registrarFalha([`chave-${indice}`], new Date(relogio), JANELA);
+    }
+    expect(armazem.tamanho).toBeLessThanOrEqual(1_000);
+
+    // Entradas vencidas somem na purga (sem depender de nova escrita).
+    relogio = depois(JANELA * 2).getTime();
+    expect(armazem.purgar()).toBeGreaterThan(0);
+    expect(armazem.tamanho).toBe(0);
+
+    // E o mapa continua utilizavel depois da purga.
+    await armazem.registrarFalha(['nova'], new Date(relogio), JANELA);
+    expect(await armazem.ler('nova')).not.toBeNull();
+  });
+
+  it('limpar apaga uma chave e purgar em memoria vazia devolve 0', async () => {
+    const armazem = new TentativasEmMemoria(() => agora.getTime());
+    await armazem.registrarFalha(['x', 'y'], agora, JANELA);
+    await armazem.limpar('x');
+    expect(await armazem.ler('x')).toBeNull();
+    expect(armazem.purgar()).toBe(0);
   });
 });

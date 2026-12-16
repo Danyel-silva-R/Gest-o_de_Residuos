@@ -129,12 +129,34 @@ export function ehPapel(valor: string | null | undefined): valor is PapelDeOrgan
   return typeof valor === 'string' && (PAPEIS as readonly string[]).includes(valor);
 }
 
-/** Extrai o `organizationId` do caminho da URL (`/organizations/:id/...`). */
+const FORMATO_DE_UUID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/** O segmento e um UUID que a API pode aceitar (versao 1-8, variante RFC 4122)? */
+export function ehUuid(valor: string | null | undefined): boolean {
+  return typeof valor === 'string' && FORMATO_DE_UUID.test(valor);
+}
+
+/** Segmentos fixos de `/organizations/...` que nao sao id (`/public`). */
+const SEGMENTOS_RESERVADOS = new Set(['public', 'publicas', 'ativas']);
+
+/**
+ * Extrai o `organizationId` do caminho da URL (`/organizations/:id/...`).
+ *
+ * C8: a versao anterior so reconhecia 36 caracteres hexadecimais. Com
+ * `/organizations/qualquer-coisa/members` o valor voltava `null`, a comparacao
+ * com o vinculo era PULADA e o chamador recebia 200 com os proprios dados.
+ * Agora qualquer segmento (menos as rotas fixas) precisa ser UUID — o
+ * interceptor responde 404 antes de consultar.
+ */
 export function organizationIdDaUrl(caminho: string | undefined): string | null {
   if (!caminho) {
     return null;
   }
   const semQuery = caminho.split('?')[0] ?? '';
-  const correspondencia = /\/organizations\/([0-9a-fA-F-]{36})(?:\/|$)/.exec(semQuery);
-  return correspondencia?.[1] ?? null;
+  const segmento = /\/organizations\/([^/]+)(?:\/|$)/.exec(semQuery)?.[1] ?? null;
+  if (segmento === null || SEGMENTOS_RESERVADOS.has(segmento.toLowerCase())) {
+    return null;
+  }
+  return segmento;
 }

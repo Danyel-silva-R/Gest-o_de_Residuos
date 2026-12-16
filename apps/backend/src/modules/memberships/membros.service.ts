@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Erros } from '../../common/errors/erros';
+import { ErroDeAplicacao, Erros } from '../../common/errors/erros';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import type { TenantContexto } from '../../common/tenant/scope.rules';
 import { withTenant } from '../../database/tenant-context';
@@ -7,6 +7,15 @@ import { withTenant } from '../../database/tenant-context';
 export interface ConviteDeMembro {
   email: string;
   papel: 'RECEPIONISTA' | 'OPERADOR' | 'SECRETARIO' | 'ADMINISTRADOR_MUNICIPAL';
+}
+
+/**
+ * Resposta unica do convite (C7). Vale para "e-mail sem conta" e para "ja e
+ * membro": o admin que convida nao consegue enumerar a plataforma nem
+ * distinguir cadastro de vinculo.
+ */
+function conviteUniforme(): ErroDeAplicacao {
+  return Erros.conflito('Convite nao aplicado: verifique o e-mail informado.');
 }
 
 @Injectable()
@@ -22,12 +31,15 @@ export class MembrosService {
     if (!ctx.tenantId || !ctx.userId) {
       throw Erros.proibido();
     }
+    // C7: a resposta NAO pode dizer se o e-mail tem conta (enumeração). Sem
+    // conta e "já é membro" devolvem o mesmo 409, com a mesma mensagem e no
+    // mesmo formato: quem convida ve so "convite registrado ou pendente".
     const usuario = await this.prisma.usuario.findUnique({
       where: { email: convite.email },
       select: { id: true },
     });
     if (!usuario) {
-      throw Erros.naoEncontrado('Usuario nao encontrado.');
+      throw conviteUniforme();
     }
 
     return withTenant(this.prisma, ctx, async (tx) => {
@@ -36,7 +48,7 @@ export class MembrosService {
         select: { id: true },
       });
       if (existente) {
-        throw Erros.conflito('Usuario ja pertence a organizacao.');
+        throw conviteUniforme();
       }
 
       const membro = await tx.membroOrganizacao.create({
@@ -67,7 +79,8 @@ export class MembrosService {
         papel: membro.papel,
         status: membro.status,
         criadoEm: membro.criadoEm.toISOString(),
-        usuario: { id: usuario.id, email: convite.email },
+        // Sem `email` (API_HTTP.md E6): o vinculo sim, os dados pessoais nao.
+        usuario: { id: usuario.id },
       };
     });
   }

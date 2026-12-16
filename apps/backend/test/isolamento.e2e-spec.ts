@@ -146,6 +146,80 @@ describe('isolamento por tenant (e2e)', () => {
     expect((await navegador.get('/api/v1/me')).status).toBe(200);
   });
 
+  it('lista de membros nao expoe e-mail de ninguem (API_HTTP.md E6)', async () => {
+    const org = await criarOrganizacao({ nome: 'Prefeitura Sem Email' });
+    const navegador = await entrarComoAdmin('admin-sem-email@exemplo.com', org.id);
+
+    const resposta = await navegador.get(`/api/v1/organizations/${org.id}/members`);
+    expect(resposta.status).toBe(200);
+
+    // A rota devolve a lista direto (array).
+    const lista = resposta.body as Record<string, unknown>[];
+    expect(Array.isArray(lista)).toBe(true);
+    expect(lista.length).toBeGreaterThan(0);
+
+    // Nem o campo, nem o valor em qualquer profundidade: e-mail nao sai da API.
+    const texto = JSON.stringify(resposta.body);
+    expect(texto).not.toContain('"email"');
+    expect(texto).not.toContain('@exemplo.com');
+    for (const membro of lista) {
+      expect(membro).not.toHaveProperty('email');
+      expect(membro).toHaveProperty('id');
+      expect(membro.usuario).toEqual({ id: expect.any(String), nome: expect.any(String) });
+    }
+  });
+
+  it('convite nao revela quem tem conta na plataforma (resposta uniforme)', async () => {
+    const org = await criarOrganizacao({ nome: 'Prefeitura Convite' });
+    await criarUsuario({ email: 'existe-convite@exemplo.com' });
+    const navegador = await entrarComoAdmin('admin-convite@exemplo.com', org.id);
+
+    const convidar = async (email: string) => {
+      const resposta = await navegador.postComCsrf(`/api/v1/organizations/${org.id}/members`, {
+        email,
+        papel: 'OPERADOR',
+      });
+      return { status: resposta.status, corpo: resposta.body as Record<string, unknown> };
+    };
+
+    const semConta = await convidar('nao-existe-convite@exemplo.com');
+
+    // Convite valido responde 201, mas o corpo nao repete o e-mail (E6).
+    const comConta = await convidar('existe-convite@exemplo.com');
+    expect(comConta.status).toBe(201);
+    expect(JSON.stringify(comConta.corpo)).not.toContain('existe-convite@exemplo.com');
+
+    // Quem convida nao descobre se o e-mail tem cadastro: a recusa e a mesma
+    // para "sem conta" e para "ja e membro", com a mesma mensagem.
+    expect(semConta.status).toBe(409);
+    const repetido = await convidar('existe-convite@exemplo.com');
+    expect(repetido.status).toBe(semConta.status);
+    expect(repetido.corpo.message).toBe(semConta.corpo.message);
+    expect(repetido.corpo.code).toBe(semConta.corpo.code);
+    expect(JSON.stringify(semConta.corpo)).not.toContain('existe-convite@exemplo.com');
+  });
+
+  it('organizationId que nao e UUID na URL responde 404 (nunca contorna o vinculo)', async () => {
+    const org = await criarOrganizacao({ nome: 'Prefeitura UUID' });
+    const navegador = await entrarComoAdmin('admin-uuid@exemplo.com', org.id);
+
+    // Segmento inventado: antes da correcao a comparacao da URL era pulada e a
+    // API devolvia os dados do PROPRIO chamador com 200.
+    for (const segmento of ['qualquer-coisa', 'abc', '123', `${org.id}x`, 'nao-e-uuid%20']) {
+      const membros = await navegador.get(`/api/v1/organizations/${segmento}/members`);
+      expect([segmento, membros.status]).toEqual([segmento, 404]);
+
+      const convite = await navegador.postComCsrf(`/api/v1/organizations/${segmento}/members`, {
+        email: 'convidado-uuid@exemplo.com',
+        papel: 'OPERADOR',
+      });
+      expect([segmento, convite.status]).toEqual([segmento, 404]);
+    }
+
+    // E o UUID legitimo continua funcionando (nada de bloquear demais).
+    expect((await navegador.get(`/api/v1/organizations/${org.id}/members`)).status).toBe(200);
+  });
+
   it('papel insuficiente (operador) nao lista membros nem audita (403)', async () => {
     const org = await criarOrganizacao({});
     const usuario = await criarUsuario({ email: 'operador@exemplo.com' });

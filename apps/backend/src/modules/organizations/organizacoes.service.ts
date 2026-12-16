@@ -89,12 +89,14 @@ export class OrganizacoesService {
         where: { tenantId: ctx.tenantId ?? '' },
         orderBy: [{ criadoEm: 'asc' }, { id: 'asc' }],
         take: 100,
+        // API_HTTP.md E6: nenhuma resposta municipal traz e-mail (nem CPF, nem
+        // telefone). O `email` fica no banco para login, nunca na listagem.
         select: {
           id: true,
           papel: true,
           status: true,
           criadoEm: true,
-          usuario: { select: { id: true, nome: true, email: true } },
+          usuario: { select: { id: true, nome: true } },
         },
       });
       return membros.map((membro) => ({

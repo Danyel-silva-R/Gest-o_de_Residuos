@@ -1,7 +1,8 @@
+import { randomBytes } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { env } from '../../common/config/env.instance';
 import { Erros } from '../../common/errors/erros';
-import { avaliarBloqueioLogin, falhasNaJanela } from '../../common/security/login-throttle.rules';
+import { avaliarBloqueioLogin } from '../../common/security/login-throttle.rules';
 import type { VinculoAtivo } from '../../common/tenant/scope.rules';
 import { TenantService } from '../../common/tenant/tenant.service';
 import { ContasService, HashDeSenha } from './contas.service';
@@ -13,6 +14,7 @@ import {
   type ArmazemDeTentativas,
   type Sessao,
 } from './estado';
+import { chaveDaConta, chaveDeLogin, chaveDoIp, normalizarEmail } from './throttle.chaves';
 
 export interface ResultadoDoLogin {
   sessao: Sessao;
@@ -20,9 +22,15 @@ export interface ResultadoDoLogin {
 }
 
 /**
- * Login com bloqueio progressivo por e-mail (C7 / RF02): depois de `limite`
- * falhas na janela, a proxima tentativa e 429 com `Retry-After`. A mesma regra
- * pura `avaliarBloqueioLogin` decide o bloqueio — aqui so ha I/O.
+ * Login com bloqueio progressivo (RF02 / C4 / C7).
+ *
+ * Tres contadores por tentativa, todos com `LOGIN_MAX_TENTATIVAS` (5), o maior
+ * prazo vencendo:
+ * - `(e-mail normalizado, IP)`: 5 falhas travam aquela conta AQUELE IP;
+ * - `conta:<e-mail>`: a mesma conta de varios IPs tambem para;
+ * - `ip:<ip>`: e-mails rotativos do mesmo atacante param (credential stuffing).
+ * Um login certo limpa os contadores da conta (aquele IP e a conta), nunca o do
+ * IP — um atacante nao "limpa" o proprio endereco acertando uma senha.
  */
 @Injectable()
 export class LoginService {
@@ -34,31 +42,52 @@ export class LoginService {
     private readonly tenantService: TenantService,
   ) {}
 
+  /**
+   * Hash descartavel para e-mail desconhecido: sem ele, "e-mail existe" custa
+   * muito mais que "e-mail nao existe" e o tempo de resposta vira oraculo.
+   * Gerado no boot (`onModuleInit`), nunca na primeira requisicao: pagar um
+   * Argon2id a mais no primeiro login de um e-mail inventado seria justamente
+   * o desequilibrio que ele existe para esconder.
+   */
+  private hashDescartavel?: string;
+
+  async onModuleInit(): Promise<void> {
+    this.hashDescartavel = await this.hash.gerar(randomBytes(32).toString('base64url'));
+  }
+
   async entrar(
     dados: DadosLogin,
-    opcoes: { agora?: number; ttlSessaoMs?: number; organizacao?: string | null } = {},
+    opcoes: {
+      agora?: number;
+      ttlSessaoMs?: number;
+      organizacao?: string | null;
+      ip?: string;
+    } = {},
   ): Promise<ResultadoDoLogin> {
     const agora = opcoes.agora ?? Date.now();
     const janelaMs = env.loginJanelaMinutos * 60_000;
-    const chave = dados.email;
+    const email = normalizarEmail(dados.email);
+    const ip = opcoes.ip ?? 'desconhecido';
 
-    const anterior = await this.tentativas.ler(chave);
-    const falhasEm = (anterior?.falhas ?? []).map((data) => data.getTime());
-
-    const bloqueio = avaliarBloqueioLogin(falhasEm, agora, env.loginMaxTentativas, janelaMs);
-    if (bloqueio.bloqueado) {
-      throw Erros.muitasTentativas(bloqueio.retryAfterSegundos);
+    // O limite e o mesmo (LOGIN_MAX_TENTATIVAS, 5): cinco falhas derrubam tanto
+    // a conta naquele IP quanto o endereco inteiro (rotativos) quanto a conta em
+    // si — uma conta atacada de varios IPs tambem para.
+    const chaves = [chaveDeLogin(email, ip), chaveDaConta(email), chaveDoIp(ip)];
+    const bloqueio = await this.avaliarBloqueio(chaves, agora, janelaMs);
+    if (bloqueio) {
+      throw Erros.muitasTentativas(bloqueio);
     }
 
     const usuario = await this.contas.buscarCredenciais(dados.email);
-    const senhaOk =
-      usuario !== null ? await this.hash.conferir(usuario.senhaHash, dados.senha) : false;
+    // Oraculo de tempo: e-mail desconhecido gasta o mesmo Argon2id de um
+    // conhecido (o hash descartavel existe desde o boot).
+    this.hashDescartavel ??= await this.hash.gerar(randomBytes(32).toString('base64url'));
+    const senhaOk = await this.hash.conferir(
+      usuario?.senhaHash ?? this.hashDescartavel,
+      dados.senha,
+    );
     if (usuario === null || !senhaOk || !usuario.ativo) {
-      const falhas = [...falhasNaJanela(falhasEm, agora, janelaMs), agora];
-      await this.tentativas.salvar(chave, {
-        falhas: falhas.map((instante) => new Date(instante)),
-        bloqueadoAte: null,
-      });
+      await this.tentativas.registrarFalha(chaves, new Date(agora), janelaMs);
       throw Erros.credenciaisInvalidas();
     }
 
@@ -75,9 +104,40 @@ export class LoginService {
     }
     const vinculo = vinculos.find((item) => item.ativa) ?? null;
 
-    await this.tentativas.limpar(chave);
+    // Login certo limpa os contadores desta conta (aquele IP e a conta); o do
+    // IP continua, para um atacante nao "limpar" o proprio endereco acertando
+    // uma senha.
+    await this.tentativas.limpar(chaveDeLogin(email, ip));
+    await this.tentativas.limpar(chaveDaConta(email));
     const ttl = opcoes.ttlSessaoMs ?? env.sessionExpiraHoras * 3_600_000;
     const sessao = await this.armazemDeSessao.criar(usuario.id, ttl, vinculo?.tenantId ?? null);
     return { sessao, vinculo };
+  }
+
+  /**
+   * Contadores avaliados lado a lado (o maior prazo vence):
+   * - `email|ip`: criterio da etapa (5 falhas na conta daquele IP -> 429);
+   * - `email`: a conta travada tambem contra ataque distribuido;
+   * - `ip:<ip>`: e-mails rotativos do mesmo atacante.
+   */
+  private async avaliarBloqueio(
+    chaves: readonly string[],
+    agora: number,
+    janelaMs: number,
+  ): Promise<number | null> {
+    const esperas: number[] = [];
+    for (const chave of chaves) {
+      const registro = await this.tentativas.ler(chave);
+      const avaliacao = avaliarBloqueioLogin(
+        (registro?.falhas ?? []).map((data) => data.getTime()),
+        agora,
+        env.loginMaxTentativas,
+        janelaMs,
+      );
+      if (avaliacao.bloqueado) {
+        esperas.push(avaliacao.retryAfterSegundos);
+      }
+    }
+    return esperas.length > 0 ? Math.max(...esperas) : null;
   }
 }
