@@ -18,3 +18,7 @@ backups/
 # Logs e temporarios
 *.log
 .DS_Store
+
+# Entregas de recuperacao de senha em dev (contem token vivo, P-03): nunca versionar
+tmp/
+tmp-teste/
