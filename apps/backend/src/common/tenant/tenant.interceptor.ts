@@ -90,13 +90,40 @@ export class TenantInterceptor implements NestInterceptor {
     if (organizationIdInvalido(requisicao.params)) {
       throw Erros.naoEncontrado('Organizacao nao encontrada.');
     }
+    // D4: a rota do cidadao nao tem organizacao na URL, e `resolverVinculo`
+    // so confere CANDIDATOS. O `organizationId` da query e candidato (nunca o
+    // corpo) e so vale se for um vinculo real do usuario.
+    const orgDaConsulta = requisicao.query?.organizationId;
+    const candidatos: (string | null)[] = [
+      orgDaUrl,
+      sessao?.tenantId ?? null,
+      regras.escopoSemTenant && typeof orgDaConsulta === 'string' ? orgDaConsulta : null,
+    ];
     const vinculo = sessao
-      ? await this.tenantService.resolverVinculo(sessao.usuarioId, [orgDaUrl, sessao.tenantId])
+      ? await this.tenantService.resolverVinculo(sessao.usuarioId, candidatos)
       : null;
     if (vinculo) {
       requisicao.sessao = { ...sessao!, tenantId: vinculo.tenantId };
     }
+
+    // Rota do cidadao: o tenant do contexto so pode sair das SOLICITACOES do
+    // proprio usuario (`tenantsDoCidadao`), nunca do cliente. E filtro, nao
+    // autorizacao: quem decide o cidadao e a sessao (`userId`) e, na escrita, o
+    // `organizationId` do corpo; as duas camadas de RLS seguem valendo.
+    const tenantsDoCidadao =
+      sessao && regras.escopoSemTenant
+        ? await this.tenantService.tenantsDoCidadao(sessao.usuarioId)
+        : [];
+    const tenantDoContexto = this.escolherTenant(tenantsDoCidadao, [
+      typeof orgDaConsulta === 'string' ? orgDaConsulta : null,
+      vinculo?.tenantId ?? null,
+    ]);
+
     const { veredito, ctx } = decidirEscopo(regras, sessao, vinculo, orgDaUrl);
+
+    if (ctx && ctx.scope === 'citizen') {
+      ctx.tenantId = tenantDoContexto;
+    }
 
     if (ctx) {
       requisicao.ctx = ctx;
@@ -122,6 +149,24 @@ export class TenantInterceptor implements NestInterceptor {
     }
 
     return proximo.handle();
+  }
+
+  /**
+   * Tenant do contexto de leitura do cidadao: a preferencia (`?organizationId=`)
+   * so vale se estiver entre os tenants dele; senao, o vinculo do handler e,
+   * por fim, o primeiro tenant dele. Sem nenhum: `null` (fail-closed, a RLS
+   * devolve vazio).
+   */
+  private escolherTenant(
+    reais: readonly string[],
+    preferencias: readonly (string | null | undefined)[],
+  ): string | null {
+    for (const preferido of preferencias) {
+      if (preferido && reais.includes(preferido)) {
+        return preferido;
+      }
+    }
+    return reais[0] ?? null;
   }
 
   private regrasDaRota(contexto: ExecutionContext): RegrasRota {

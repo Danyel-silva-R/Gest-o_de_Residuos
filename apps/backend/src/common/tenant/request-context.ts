@@ -13,6 +13,8 @@ export interface RequisicaoAutenticada {
    * (C8/R1) — inferir pelo caminho deixava passar `/ORGANIZATIONS/...`.
    */
   params?: Record<string, string | undefined>;
+  /** Query string como o Express a entrega (`req.query`). Nunca autoridade. */
+  query?: Record<string, unknown>;
   method?: string;
   ip?: string;
   /** Igual ao Express: `remoteAddress` do socket. */

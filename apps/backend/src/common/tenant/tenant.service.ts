@@ -30,15 +30,29 @@ export class TenantService {
    * organizacao da URL, os tenants conhecidos do login (`vinculosConhecidos`)
    * e as organizacoes que o app enxerga. Cada candidato e conferido no banco,
    * na MESMA transacao do handler.
+   *
+   * A conferencia entra com o contexto de PERSONALIDADE (`staff` com
+   * `app.user_id` e, opcionalmente, `app.tenant_id`) e SEMPRE dentro de
+   * `withTenant`: a policy de `membro_organizacao` exige `app.current_user()`.
+   * Antes o contexto era `{ tenantId: null, userId }`, o que resolvia o
+   * vinculo a partir de uma transacao sem `app.user_id` definido — o cidadao
+   * nunca era reconhecido e o vinculo saia `null` (causa do D4).
+   *
+   * `tenantDoContexto` e o tenant aplicado ANTES do laco e RESTAURADO ao sair:
+   * `set_config` e local da TRANSACAO, nao da consulta. Sem a restauracao o
+   * ultimo candidato varrido virava o `app.tenant_id` de tudo o que o handler
+   * fizesse depois — e o `ctx.tenantId` comparado pelo `criar` oscilava
+   * conforme quais organizacoes a varredura encontrou.
    */
   async membrosAtivos(
     usuarioId: string,
     candidatos: readonly (string | null | undefined)[] = [],
     limite = 5,
+    tenantDoContexto: string | null = null,
   ) {
     return withTenant(
       this.prisma,
-      { tenantId: null, userId: usuarioId, scope: 'staff' },
+      { tenantId: tenantDoContexto, userId: usuarioId, scope: 'staff' },
       async (tx) => {
         const conhecidos = this.vinculosConhecidos.get(usuarioId) ?? [];
         // A policy de `organizacao` libera o SELECT das ATIVA a qualquer escopo
@@ -56,24 +70,71 @@ export class TenantService {
           ),
         ];
         const visiveis = new Map<string, VinculoResolvido>();
-        for (const candidato of lista) {
-          await tx.$executeRaw`SELECT set_config('app.tenant_id', ${candidato}, true)`;
-          const encontrados = await tx.membroOrganizacao.findMany({
-            where: { usuarioId, status: 'ATIVO' },
-            orderBy: [{ aceitouEm: 'asc' }, { criadoEm: 'asc' }, { id: 'asc' }],
-            select: { tenantId: true, papel: true, tenant: { select: { status: true } } },
-            take: limite,
-          });
-          for (const vinculo of encontrados) {
-            visiveis.set(vinculo.tenantId, {
-              tenantId: vinculo.tenantId,
-              papel: vinculo.papel as PapelDeOrganizacao,
-              statusOrganizacao: vinculo.tenant.status,
-              ativa: (STATUS_OPERANTE as readonly string[]).includes(vinculo.tenant.status),
+        try {
+          for (const candidato of lista) {
+            await tx.$executeRaw`SELECT set_config('app.tenant_id', ${candidato}, true)`;
+            const encontrados = await tx.membroOrganizacao.findMany({
+              where: { usuarioId, status: 'ATIVO' },
+              orderBy: [{ aceitouEm: 'asc' }, { criadoEm: 'asc' }, { id: 'asc' }],
+              select: { tenantId: true, papel: true, tenant: { select: { status: true } } },
+              take: limite,
             });
+            for (const vinculo of encontrados) {
+              visiveis.set(vinculo.tenantId, {
+                tenantId: vinculo.tenantId,
+                papel: vinculo.papel as PapelDeOrganizacao,
+                statusOrganizacao: vinculo.tenant.status,
+                ativa: (STATUS_OPERANTE as readonly string[]).includes(vinculo.tenant.status),
+              });
+            }
           }
+          return [...visiveis.values()];
+        } finally {
+          // Restaura o tenant de ENTRADA ('' = nulo): quem chamou compara este
+          // valor com o corpo; o ultimo candidato nao pode vazar para fora.
+          await tx.$executeRaw`SELECT set_config('app.tenant_id', ${tenantDoContexto ?? ''}, true)`;
         }
-        return [...visiveis.values()];
+      },
+    );
+  }
+
+  /**
+   * Tenants em que o cidadao PEDIU coleta, deduzidos sem nada escolhido pelo
+   * cliente.
+   *
+   * A RLS de `solicitacao` exige `tenant_id = app.current_tenant()`, logo a
+   * leitura so mostra linhas DENTRO de um tenant — nao existe "listar sem
+   * tenant". Os candidatos saem do cadastro publico (`organizacao` ATIVA,
+   * policy `organizacao_publica_ativa`); para cada um, `set_config` LOCAL da
+   * transacao aplica `app.tenant_id` e a consulta seguinte ja enxerga o
+   * tenant. Fica confirmado o tenant em que existe `solicitacao` do proprio
+   * cidadao: a linha dele e a prova, e nenhum id veio do cliente.
+   *
+   * Entra sem tenant (o que se procura e justamente qual e) e SAI restaurando
+   * `app.tenant_id` ao valor de entrada (`''` = nulo), ao fim da varredura.
+   */
+  async tenantsDoCidadao(usuarioId: string): Promise<string[]> {
+    return withTenant(
+      this.prisma,
+      { tenantId: null, userId: usuarioId, scope: 'citizen' },
+      async (tx) => {
+        const organizacoes = await tx.organizacao.findMany({ select: { id: true }, take: 500 });
+        const confirmados: string[] = [];
+        try {
+          for (const { id } of organizacoes) {
+            await tx.$executeRaw`SELECT set_config('app.tenant_id', ${id}, true)`;
+            const linha = await tx.solicitacao.findFirst({
+              where: { cidadaoId: usuarioId },
+              select: { id: true },
+            });
+            if (linha) {
+              confirmados.push(id);
+            }
+          }
+          return confirmados;
+        } finally {
+          await tx.$executeRaw`SELECT set_config('app.tenant_id', '', true)`;
+        }
       },
     );
   }

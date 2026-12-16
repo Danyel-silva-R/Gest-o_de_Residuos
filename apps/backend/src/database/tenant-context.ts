@@ -60,3 +60,12 @@ export function withPublicScope<T>(prisma: PrismaClient, fn: (tx: Tx) => Promise
 export async function lockContainer(tx: Tx, tenantId: string, containerId: string): Promise<void> {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`${tenantId}:${containerId}`}, 0))`;
 }
+
+/**
+ * Bloqueio consultivo da transação para um recurso qualquer do tenant (por
+ * exemplo, a sequência do protocolo por competência). Chave PRÓPRIA, distinta
+ * da de `lockContainer`: serializa sem disputar com a alocação de contêiner.
+ */
+export async function lockRecurso(tx: Tx, tenantId: string, recurso: string): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`${recurso}:${tenantId}`}, 0))`;
+}
