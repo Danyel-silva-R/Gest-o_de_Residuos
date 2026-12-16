@@ -21,7 +21,16 @@ import { lockRecurso } from '../../database/tenant-context';
  * solicitacao_id IN (<a recem-aprovada>)`, a linha devolve `posicao_fifo = 1`
  * enquanto as outras duas estao na frente — e o e2e recebia `1, 1, 1`. A
  * verdade da ordem e `solicitacao_id`, `data_recebimento` e `posicao_fifo`
- * de TODAS as linhas do tenant; `lerFilaFifo` devolve exatamente isso.
+ * de TODAS as linhas do tenant.
+ *
+ * ─── Estados (G2) ─────────────────────────────────────────────────────────
+ * `AGUARDANDO` e o unico valor que a view conta; `ATENDIDO` marca a saida da
+ * fila (cancelamento, rejeicao de quem esperava, ou a alocacao que a
+ * micro-tarefa 3 vai criar). A linha NAO e apagada: `fila_atendimento` guarda
+ * quando o pedido entrou e quando saiu. E a view filtra por `AGUARDANDO`, logo
+ * todo pedido que sai deixa a fila e deixa de empurrar os outros. `REJEITADA`
+ * e `CANCELADA` NAO servem: falam do estado da SOLICITACAO, e um pedido pode
+ * sair da fila continuando `APROVADA` (alocado).
  */
 
 export interface LinhaDaFila {
@@ -39,6 +48,9 @@ interface LinhaCrua {
   posicao: number;
   situacao: string;
 }
+
+export const SITUACAO_NA_FILA = 'AGUARDANDO';
+export const SITUACAO_FORA_DA_FILA = 'ATENDIDO';
 
 /**
  * A fila do tenant INTEIRA, na ordem da view. E a unica leitura da fila: a
@@ -72,29 +84,88 @@ export async function contarConteineresDisponiveis(
   return tx.conteiner.count({ where: { tenantId, situacao: 'DISPONIVEL' } });
 }
 
+/** A posicao de UM pedido, lida da view (`null` se ele nao esta na fila). */
+export async function posicaoNaView(
+  tx: Prisma.TransactionClient,
+  tenantId: string,
+  solicitacaoId: string,
+): Promise<number | null> {
+  const [linha] = await tx.$queryRaw<{ posicao_fifo: number | null }[]>(Prisma.sql`
+    SELECT v."posicao_fifo"::int AS "posicao_fifo"
+      FROM "vw_fila_fifo" v
+     WHERE v."tenant_id" = ${tenantId}::uuid
+       AND v."solicitacao_id" = ${solicitacaoId}::uuid`);
+  return linha?.posicao_fifo ?? null;
+}
+
 /**
- * Entra na fila e devolve a posicao da view para o pedido.
+ * Espelho de `fila_atendimento.posicao` — NAO USADO. Fica como registro do que
+ * foi medido (ver "Nao existe espelho da posicao" no topo).
+ *
+ * Reescreve `fila_atendimento.posicao` para TODAS as linhas do tenant numa
+ * unica instrucao (`UPDATE … FROM (SELECT row_number() …)`), e so nas que
+ * mudaram de posicao. O `row_number()` le a MESMA tabela base da view, com a
+ * mesma `PARTITION/ORDER`.
+ *
+ * O problema: rodando dentro da transacao da decisao, depois do `upsert` da
+ * linha nova, ele ve o retrato ANTERIOR a esse `upsert` e grava `posicao`
+ * 1,1,1,1 numa fila de 4 — enquanto a view, lida crua no mesmo instante, ja
+ * contava 1,2,3,4 (tenant, pid e `read committed` conferidos). Rodar depois do
+ * COMMIT fecharia a conta, mas parte a operacao em duas (E6). Nada chama esta
+ * funcao: a posicao vem de `posicaoNaView`.
+ *
+ * `JOIN "organizacao"` (so `id`, nunca exposto no resultado) e INNER de
+ * proposito: nao manteria o `FOR KEY SHARE` que o FK de `tenant_id` toma na
+ * origem. `f.tenant_id = ${tenantId}` e FILTRO; a RLS continua valendo.
+ */
+export async function espelharFila(
+  tx: Prisma.TransactionClient,
+  tenantId: string,
+): Promise<number> {
+  // A ordem das instrucoes e explicita (WITH + UPDATE) de proposito: o
+  // `row_number()` calcula a partir do retrato que a subconsulta ve agora, e
+  // nao fica a merce do plano do `UPDATE ... FROM` juntar a linha que esta
+  // sendo escrita.
+  return tx.$executeRaw(Prisma.sql`
+    WITH "na_fila" AS (
+      SELECT f2."solicitacao_id",
+             row_number() OVER (
+               PARTITION BY s."tenant_id"
+               ORDER BY s."data_recebimento" ASC, f2."solicitacao_id" ASC
+             ) AS "posicao"
+        FROM "fila_atendimento" f2
+        JOIN "solicitacao" s
+          ON s."tenant_id" = f2."tenant_id" AND s."id" = f2."solicitacao_id"
+        JOIN "organizacao" o
+          ON o."id" = f2."tenant_id"
+       WHERE f2."situacao" = ${SITUACAO_NA_FILA}::varchar
+         AND f2."tenant_id" = ${tenantId}::uuid
+    )
+    UPDATE "fila_atendimento" f
+       SET "posicao" = w."posicao"
+      FROM "na_fila" w
+     WHERE f."tenant_id" = ${tenantId}::uuid
+       AND f."situacao" = ${SITUACAO_NA_FILA}::varchar
+       AND f."solicitacao_id" = w."solicitacao_id"
+       AND f."posicao" IS DISTINCT FROM w."posicao"`);
+}
+
+/**
+ * Entra na fila e devolve a posicao da view para o pedido. Idempotente: quem
+ * ja esta `AGUARDANDO` continua com uma linha so (`@@unique(tenantId,
+ * solicitacaoId)` e a rede final) e quem saiu (cancelado, rejeitado, alocado)
+ * volta para o fim da fila pela regra do banco — a data de recebimento dele,
+ * nao a hora em que voltou.
  *
  * Tudo numa transacao com advisory lock de recurso proprio (`lockRecurso`):
  * dois recepcionistas decidindo ao mesmo tempo nao podem calcular a posicao a
- * partir do mesmo retrato da view. A coluna `fila_atendimento.posicao` e
- * reescrita ESPELHANDO a `posicao_fifo` de toda a fila do tenant a cada
- * entrada — quem entra na frente empurra os demais, e a coluna nunca diverge
- * da view (o e2e compara as duas).
+ * partir do mesmo retrato da view. O custo no banco e constante (um upsert,
+ * um espelho, uma releitura), independente do tamanho da fila.
  *
- * Idempotente: um pedido que ja esta `AGUARDANDO` so e reposicionado, nunca
- * ganha segunda linha (o `@@unique(tenantId, solicitacaoId)` e a rede final).
- * O espelho usa `updateMany` de proposito: a escrita sempre sai, e o cache da
- * transacao (a view) e invalidado pela escrita.
- *
- * ─── Quando chamar (medido num e2e real) ───────────────────────────────────
- * Com a `solicitacao` AINDA `PENDENTE`. A view junta `solicitacao` com
- * `fila_atendimento`: depois do `UPDATE` do status, a leitura seguinte
- * devolve o retrato ANTERIOR (a ordem da entrada), e o valor devolvido pela
- * API deixa de bater com a `vw_fila_fifo`. Chamando antes do `UPDATE` do
- * status, a `fila_atendimento.posicao` e gravada a partir de um retrato
- * consistente e a `posicao_fifo` so passa a contar o pedido depois do COMMIT,
- * quando ele ja esta `EM_FILA` — exatamente quando ele entra na linha.
+ * ─── Quando chamar ─────────────────────────────────────────────────────────
+ * DEPOIS do `UPDATE` que grava `EM_FILA`: a view so conta a linha quando a
+ * solicitacao esta `EM_FILA` (ela junta `solicitacao` com `fila_atendimento`),
+ * e a leitura seguinte desta mesma transacao ja ve o retrato novo.
  */
 export async function entrarNaFila(
   tx: Prisma.TransactionClient,
@@ -103,30 +174,52 @@ export async function entrarNaFila(
 ): Promise<number> {
   await lockRecurso(tx, tenantId, 'fila');
 
+  // Quem foi alocado/rejeitado um dia e volta a esperar tem de voltar a
+  // `AGUARDANDO`, senao a view nao o conta.
   await tx.filaAtendimento.upsert({
     where: { tenantId_solicitacaoId: { tenantId, solicitacaoId } },
-    create: { tenantId, solicitacaoId, posicao: 0, situacao: 'AGUARDANDO' },
-    update: { situacao: 'AGUARDANDO' },
+    create: {
+      tenantId,
+      solicitacaoId,
+      posicao: 0,
+      situacao: SITUACAO_NA_FILA,
+    },
+    update: { situacao: SITUACAO_NA_FILA },
     select: { id: true },
   });
 
-  for (const linha of await lerFilaFifo(tx, tenantId)) {
-    await tx.filaAtendimento.updateMany({
-      where: {
-        tenantId,
-        solicitacaoId: linha.solicitacaoId,
-        posicao: { not: linha.posicaoNaFila },
-      },
-      data: { posicao: linha.posicaoNaFila },
-    });
-  }
-
-  // A posicao devolvida e relida da view DEPOIS do espelho: e o numero que o
-  // proximo leitor (o e2e ou a futura rota GET da fila) ve.
-  const confirmada = await lerFilaFifo(tx, tenantId);
-  const entrado = confirmada.find((linha) => linha.solicitacaoId === solicitacaoId);
-  if (!entrado) {
+  const posicao = await posicaoNaView(tx, tenantId, solicitacaoId);
+  if (posicao === null) {
     throw new Error('Fila sem a linha recém-criada.');
   }
-  return entrado.posicaoNaFila;
+  return posicao;
+}
+
+/**
+ * Tira o pedido da fila (G2): a linha vira `ATENDIDO` e para de ocupar
+ * posicao — a `vw_fila_fifo` filtra `AGUARDANDO`, entao o proximo sobe para
+ * `posicao_fifo = 1`. Nao apaga a linha (a trilha de entrada e saida fica) e
+ * e no-op para quem nao esta na fila.
+ */
+export async function sairDaFila(
+  tx: Prisma.TransactionClient,
+  tenantId: string,
+  solicitacaoId: string,
+): Promise<void> {
+  const linha = await tx.filaAtendimento.findFirst({
+    where: { tenantId, solicitacaoId },
+    select: { id: true },
+  });
+  if (!linha) {
+    return;
+  }
+  // Lock so quando ha algo a mudar: decidir um pedido que nunca entrou na fila
+  // (o caminho comum de aprovar com estoque) nao serializa a organizacao.
+  await lockRecurso(tx, tenantId, 'fila');
+  // `posicao = 0` de proposito: esta transacao ainda vai gravar `EM_FILA` na
+  // solicitacao, e um espelho antigo nao pode sobreviver a esse status.
+  await tx.filaAtendimento.updateMany({
+    where: { tenantId, solicitacaoId, situacao: SITUACAO_NA_FILA },
+    data: { situacao: SITUACAO_FORA_DA_FILA },
+  });
 }

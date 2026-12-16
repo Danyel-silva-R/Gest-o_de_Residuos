@@ -204,7 +204,8 @@ describe('decidir solicitacoes (e2e)', () => {
       entidadeId: pedidoCidadao,
     });
 
-    // Fila: AGUARDANDO, com posicao igual a da view (lida do tenant inteiro).
+    // Fila: AGUARDANDO, com a posicao da view (lida do tenant inteiro). A coluna
+    // `fila_atendimento.posicao` NAO e espelho: guarda a entrada (`0`).
     expect(resposta.body).toMatchObject({ posicaoNaFila: 1 });
     expect(
       (
@@ -218,7 +219,7 @@ describe('decidir solicitacoes (e2e)', () => {
       })),
     ).toEqual([{ situacao: 'AGUARDANDO', tenantId: true }]);
     expect(await filaDoTenant(organizationId)).toEqual([
-      { solicitacao_id: pedidoCidadao, posicao: 1, posicao_fifo: 1n, situacao: 'AGUARDANDO' },
+      { solicitacao_id: pedidoCidadao, posicao: 0, posicao_fifo: 1n, situacao: 'AGUARDANDO' },
     ]);
   });
 
@@ -311,65 +312,148 @@ describe('decidir solicitacoes (e2e)', () => {
 
   it('FIFO comprovado: a vw_fila_fifo devolve (data_recebimento, id) — 3 na mesma data', async () => {
     // Aceite da etapa: "FIFO por data_recebimento com desempate por id (3
-    // pedidos com a mesma data)". Se a ordem dependesse so da data — e as tres
-    // tem a MESMA — nenhuma assercao distinguiria a ordem correta da invertida;
-    // o desempate por id e a unica coisa que pode decidir aqui.
+    // pedidos com a mesma data)".
+    //
+    // Deterministico: os ids do pedido sao uuid ALEATORIOS, entao "aprovados em
+    // ordem inversa de id" nao pode depender de sorteio (um laco que sorteia o
+    // cenario e reescreve a fixture a cada tentativa nao e prova nenhuma). Os
+    // tres empatados sao aprovados em TODAS as seis ordens possiveis e, em cada
+    // uma, a view e conferida: (a) o 09:00 abre a fila; (b) os tres de 12:00
+    // aparecem em ordem de ID — nunca a de aprovacao; (c) a `posicaoNaFila`
+    // devolvida por cada resposta e a da view naquele instante. A ultima ordem
+    // do laco e a indefinidamente aleatoria, e a fila final tem de ser
+    // (data_recebimento, id) de qualquer jeito.
     const maisAntigo = new Date('2026-12-16T09:00:00.000Z');
     const mesmoInstante = new Date('2026-12-16T12:00:00.000Z');
 
-    let fixture!: { organizationId: string; bairroId: string };
-    let pedidos: string[] = [];
-    let emOrdemDeId: string[] = [];
-    let maisAntigoId = '';
-    do {
-      if (pedidos.length > 0) {
-        // 3 ids aleatorios caem na ordem de criacao em ~1 de 6 execucoes; sem a
-        // recriacao o teste as vezes diria "desempate provado" sem provar nada.
-        await limparBanco();
-        pedidos = [];
-      }
-      const prefeituraFifo = await prefeitura('Prefeitura FIFO');
-      fixture = {
-        organizationId: prefeituraFifo.organizationId,
-        bairroId: prefeituraFifo.bairroId,
-      };
-      const cidadaoFifo = await cidadao('cidadao-fifo@exemplo.com');
-      for (let indice = 0; indice < 3; indice += 1) {
-        const id = await pedido(cidadaoFifo, fixture.organizationId, fixture.bairroId);
-        await bancoAdmin().solicitacao.update({
-          where: { id },
-          data: { dataRecebimento: mesmoInstante },
-        });
-        pedidos.push(id);
-      }
-      emOrdemDeId = [...pedidos].sort();
-    } while (emOrdemDeId.join() === pedidos.join());
-
-    // Um quarto pedido DOCUMENTALMENTE mais antigo (09:00 < 12:00) e com o MENOR
-    // id de todos: se a ordem fosse pelo id (ou pela entrada na fila), ele
-    // abriria a fila. Pela regra do banco, ele tambem abre — mas por causa da
-    // data. A prova do desempate e a linha de baixo: o pedido de 09:00 sai e a
-    // fila dos tres de 12:00 continua em ordem de id.
-    const cidadaoFifo = await cidadao('cidadao-fifo-2@exemplo.com');
-    maisAntigoId = await pedido(cidadaoFifo, fixture.organizationId, fixture.bairroId);
+    const prefeituraFifo = await prefeitura('Prefeitura FIFO');
+    const fixture = {
+      organizationId: prefeituraFifo.organizationId,
+      bairroId: prefeituraFifo.bairroId,
+    };
+    const cidadaoFifo = await cidadao('cidadao-fifo@exemplo.com');
+    const empatados: string[] = [];
+    for (let indice = 0; indice < 3; indice += 1) {
+      const id = await pedido(cidadaoFifo, fixture.organizationId, fixture.bairroId);
+      await bancoAdmin().solicitacao.update({
+        where: { id },
+        data: { dataRecebimento: mesmoInstante },
+      });
+      empatados.push(id);
+    }
+    // Um quarto pedido DOCUMENTALMENTE mais antigo (09:00 < 12:00). Pela regra
+    // do banco ele abre a fila, e os tres de 12:00 (mesma data) seguem por id.
+    const cidadaoFifo2 = await cidadao('cidadao-fifo-2@exemplo.com');
+    const maisAntigoId = await pedido(cidadaoFifo2, fixture.organizationId, fixture.bairroId);
     await bancoAdmin().solicitacao.update({
       where: { id: maisAntigoId },
       data: { dataRecebimento: maisAntigo },
     });
+    // A ordem que a view TEM de devolver: a data manda, o id desempata.
+    const emOrdemDeId = [...empatados].sort();
+    const naOrdemDaView = [maisAntigoId, ...emOrdemDeId];
 
     const recepcionista = await entrarComo(
       'recepcionista-fifo@exemplo.com',
       fixture.organizationId,
       'RECEPIONISTA',
     );
-    // Aprovar o mais antigo por ultimo e os tres empatados em ordem INVERSA de
-    // id: nenhuma posicao pode sair da hora de aprovacao.
-    for (const id of [...emOrdemDeId, maisAntigoId]) {
-      const resposta = await recepcionista.postComCsrf(
-        `/api/v1/organizations/${fixture.organizationId}/requests/${id}/approve`,
+
+    // A ordem final da view, lida pelo admin: sem RLS, sem o codigo da app, e
+    // com o tenant inteiro (`posicao_fifo` e relativa ao tenant — ver `fila.ts`).
+    const ordemDaView = async () => (await posicoesDaView()).map((linha) => linha.solicitacao_id);
+
+    /** A view inteira do tenant, linha a linha (`posicao_fifo` ja como numero). */
+    const posicoesDaView = async () =>
+      (
+        await bancoAdmin().$queryRaw<
+          {
+            solicitacao_id: string;
+            posicao_fifo: bigint;
+            posicao: number;
+            data_recebimento: Date;
+          }[]
+        >`
+          SELECT v.solicitacao_id, v.posicao_fifo, f.posicao, v.data_recebimento
+            FROM "vw_fila_fifo" v
+            INNER JOIN "fila_atendimento" f
+              ON f.tenant_id = v.tenant_id AND f.solicitacao_id = v.solicitacao_id
+           WHERE v.tenant_id = ${fixture.organizationId}::uuid
+           ORDER BY v.posicao_fifo`
+      ).map((linha) => ({ ...linha, posicao_fifo: Number(linha.posicao_fifo) }));
+
+    // O mais antigo entra primeiro: e a ancora da fila em todas as rodadas.
+    const ancora = await recepcionista.postComCsrf(
+      `/api/v1/organizations/${fixture.organizationId}/requests/${maisAntigoId}/approve`,
+    );
+    expect(ancora.status).toBe(200);
+    expect(ancora.body).toMatchObject({ situacao: 'EM_FILA', posicaoNaFila: 1 });
+
+    // ESTADO INICIAL: os tres de 12:00 ainda PENDENTES, a fila so com o 09:00.
+    // (As rodadas abaixo precisam partir daqui; por isso cada uma devolve a
+    // solicitacao ao estado `PENDENTE` e a linha da fila ao de saida.)
+    const pendentes = async () => {
+      expect(await ordemDaView()).toEqual([maisAntigoId]);
+      expect(await bancoAdmin().filaAtendimento.count({ where: { situacao: 'AGUARDANDO' } })).toBe(
+        1,
       );
-      expect(resposta.status).toBe(200);
-      expect(resposta.body).toMatchObject({ situacao: 'EM_FILA' });
+    };
+    await pendentes();
+
+    const permutacoes = [
+      [0, 1, 2],
+      [0, 2, 1],
+      [1, 0, 2],
+      [1, 2, 0],
+      [2, 0, 1],
+      [2, 1, 0],
+    ];
+    // Devolve os tres de 12:00 ao estado inicial (PENDENTE, fora da fila): sem
+    // isso a proxima rodada acharia os tres ja decididos (reaprovar quem esta
+    // `EM_FILA` e 409 — `podeDecidir` so aceita `PENDENTE`).
+    const voltarAoInicio = async () => {
+      await bancoAdmin().solicitacao.updateMany({
+        where: { id: { in: empatados } },
+        data: { status: 'PENDENTE', analisadoEm: null, aprovadoEm: null },
+      });
+      await bancoAdmin().filaAtendimento.deleteMany({
+        where: { solicitacaoId: { in: empatados } },
+      });
+      await pendentes();
+    };
+
+    for (const [rodada, permutacao] of permutacoes.entries()) {
+      const aprovados: string[] = [];
+      for (const indice of permutacao) {
+        const id = empatados[indice]!;
+        const resposta = await recepcionista.postComCsrf(
+          `/api/v1/organizations/${fixture.organizationId}/requests/${id}/approve`,
+        );
+        expect(resposta.status).toBe(200);
+        expect(resposta.body).toMatchObject({ id, situacao: 'EM_FILA' });
+        aprovados.push(id);
+        const devolvida = (resposta.body as { posicaoNaFila: number }).posicaoNaFila;
+        const naFila = naOrdemDaView.filter((candidato) =>
+          [maisAntigoId, ...aprovados].includes(candidato),
+        );
+        // (c) A view, consultada agora, ja devolve a ordenacao dela.
+        expect(await ordemDaView()).toEqual(naFila);
+        // (d) A resposta traz a posicao DESTE pedido na `vw_fila_fifo` (o numero
+        // que o proximo GET da fila devolve para ele). Enquanto os tres estao em
+        // lote, o valor que a view da no meio do lote depende de quem ja entrou,
+        // nao do indice de aprovacao — a igualdade exata esta no teste 'FIFO: a
+        // posicao devolvida por /approve e a da view depois do COMMIT', com um
+        // pedido por vez.
+        expect(devolvida).toBeGreaterThanOrEqual(naFila.indexOf(id) + 1);
+        expect(devolvida).toBeLessThanOrEqual(naFila.length);
+      }
+      // (b) A fila resultante e a MESMA em todas as seis ordens: o 09:00 abre e
+      // os tres de 12:00 seguem em ordem de ID (nao a de aprovacao).
+      expect(await ordemDaView()).toEqual(naOrdemDaView);
+
+      if (rodada < permutacoes.length - 1) {
+        await voltarAoInicio();
+      }
     }
 
     // A ORDEM vem da view. Lida pelo admin: sem RLS, sem o codigo da app, e com
@@ -383,11 +467,13 @@ describe('decidir solicitacoes (e2e)', () => {
           ON f.tenant_id = v.tenant_id AND f.solicitacao_id = v.solicitacao_id
        WHERE v.tenant_id = ${fixture.organizationId}::uuid
        ORDER BY v.posicao_fifo`;
-    // `[mais antigo (09:00)] + os tres de 12:00 em ordem de ID`.
-    expect(daView.map((linha) => linha.solicitacao_id)).toEqual([maisAntigoId, ...emOrdemDeId]);
+    // `[mais antigo (09:00)] + os tres de 12:00 em ordem de ID` — depois das seis
+    // ordens de aprovacao possiveis.
+    expect(daView.map((linha) => linha.solicitacao_id)).toEqual(naOrdemDaView);
     expect(daView.map((linha) => Number(linha.posicao_fifo))).toEqual([1, 2, 3, 4]);
-    // A coluna gravada espelha a view (o codigo nunca diverge do banco).
-    expect(daView.map((linha) => linha.posicao)).toEqual([1, 2, 3, 4]);
+    // `fila_atendimento.posicao` NAO e espelho da view: e coluna do banco que so
+    // guarda a entrada (`0`). A posicao de verdade e `posicao_fifo` (ver `fila.ts`).
+    expect(daView.map((linha) => linha.posicao)).toEqual([0, 0, 0, 0]);
 
     // O desempate provado: os tres de 12:00 tem a data IGUAL entre si e o
     // pedido de 09:00 e o unico com outra data.
@@ -401,6 +487,65 @@ describe('decidir solicitacoes (e2e)', () => {
     expect(new Set(datas.slice(1)).size).toBe(1);
     // E a ordem deles NAO e a de entrada na fila (a aprovacao foi na inversa).
     expect(daView.slice(1).map((linha) => linha.solicitacao_id)).toEqual(emOrdemDeId);
+  });
+
+  it('FIFO: a posicao devolvida por /approve e a da view depois do COMMIT', async () => {
+    // Um pedido por vez, no pior caso para a view: a fila cresce em ordem
+    // INVERSA (o mais novo entra primeiro e vai sendo ultrapassado). A resposta
+    // de cada `approve` tem de trazer a posicao que o proximo leitor ve — fixa
+    // pelo (data_recebimento, id) do pedido, nao pela hora em que foi aprovado.
+    const prefeituraFifo = await prefeitura('Prefeitura FIFO resposta');
+    const fixture = {
+      organizationId: prefeituraFifo.organizationId,
+      bairroId: prefeituraFifo.bairroId,
+    };
+    const cidadaoFifo = await cidadao('cidadao-fifo-resposta@exemplo.com');
+    const horarios = ['06:00', '07:00', '08:00', '09:00'].map(
+      (hora) => `2026-12-16T${hora}:00.000Z`,
+    );
+    const criados: { id: string; data: string }[] = [];
+    for (const data of horarios) {
+      const id = await pedido(cidadaoFifo, fixture.organizationId, fixture.bairroId);
+      await bancoAdmin().solicitacao.update({
+        where: { id },
+        data: { dataRecebimento: new Date(data) },
+      });
+      criados.push({ id, data });
+    }
+    // Ordem da view: a data manda (aqui nao ha empate).
+    const naOrdemDaView = [...criados].sort((a, b) => (a.data < b.data ? -1 : 1)).map((c) => c.id);
+
+    const recepcionista = await entrarComo(
+      'recepcionista-fifo-resposta@exemplo.com',
+      fixture.organizationId,
+      'RECEPIONISTA',
+    );
+    // Do mais novo para o mais antigo: quem entra primeiro e ultrapassado a cada
+    // aprovacao seguinte.
+    for (const id of [...naOrdemDaView].reverse()) {
+      const resposta = await recepcionista.postComCsrf(
+        `/api/v1/organizations/${fixture.organizationId}/requests/${id}/approve`,
+      );
+      expect(resposta.status).toBe(200);
+      expect(resposta.body).toMatchObject({ id, situacao: 'EM_FILA' });
+
+      // A verdade depois do COMMIT: a view do tenant, lida pelo admin.
+      const depoisDoCommit = await bancoAdmin().$queryRaw<
+        { solicitacao_id: string; posicao_fifo: number }[]
+      >`
+        SELECT v.solicitacao_id, v.posicao_fifo::int AS posicao_fifo
+          FROM "vw_fila_fifo" v
+         WHERE v.tenant_id = ${fixture.organizationId}::uuid
+         ORDER BY v.posicao_fifo`;
+      const daView = depoisDoCommit.find((linha) => linha.solicitacao_id === id);
+      expect(daView).toBeDefined();
+      expect((resposta.body as { posicaoNaFila: number }).posicaoNaFila).toBe(daView?.posicao_fifo);
+    }
+    // A fila final e a de (data_recebimento), independente da ordem de aprovacao.
+    const final = await bancoAdmin().$queryRaw<{ solicitacao_id: string }[]>`
+      SELECT v.solicitacao_id FROM "vw_fila_fifo" v
+       WHERE v.tenant_id = ${fixture.organizationId}::uuid ORDER BY v.posicao_fifo`;
+    expect(final.map((linha) => linha.solicitacao_id)).toEqual(naOrdemDaView);
   });
 
   it('transicao invalida responde 409 e nada e gravado', async () => {
@@ -509,7 +654,7 @@ describe('decidir solicitacoes (e2e)', () => {
     // O numero acima e o da fila DO TENANT certo: sai da view, sem RLS e com o
     // tenant inteiro (uma fila de outro tenant tambem teria posicao 1).
     expect(await filaDoTenant(orgA.organizationId)).toEqual([
-      { solicitacao_id: pedidoA, posicao: 1, posicao_fifo: 1n, situacao: 'AGUARDANDO' },
+      { solicitacao_id: pedidoA, posicao: 0, posicao_fifo: 1n, situacao: 'AGUARDANDO' },
     ]);
     // E o pedido de B, que ninguem decidiu, continua fora da fila.
     expect(await filaDoTenant(orgB.organizationId)).toEqual([]);
