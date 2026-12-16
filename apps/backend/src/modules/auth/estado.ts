@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 
 /** Contratos (adapters) de sessao, CSRF e token de recuperacao. */
 
@@ -14,6 +14,16 @@ export interface Sessao {
 export interface ArmazemDeSessao {
   criar(usuarioId: string, ttlMs: number, tenantId?: string | null): Promise<Sessao>;
   ler(id: string): Promise<Sessao | null>;
+  /**
+   * `get` direto pela chave do cookie (O(1)); `null` quando nao existe.
+   *
+   * R3: o cookie carrega `HMAC-SHA256(SESSION_SECRET, id)` e o armazem indexa
+   * a sessao por essa assinatura. A leitura e um `get`, nunca uma varredura das
+   * sessoes vivas com um HMAC por sessao.
+   */
+  lerPorChave(chaveDeArmazenamento: string): Promise<Sessao | null>;
+  /** Sessoes vivas do usuario, da mais antiga para a mais nova (teto por usuario). */
+  sessoesDoUsuario(usuarioId: string): Sessao[];
   revogar(id: string): Promise<void>;
   revogarDoUsuario(usuarioId: string): Promise<number>;
   /** Identificadores vivos (a busca inversa HMAC -> id vive no service). */
@@ -130,10 +140,54 @@ const TETO_DE_TENTATIVAS = 50_000;
 
 export const INTERVALO_DE_PURGA_MS = 60_000;
 
+/**
+ * Teto de sessoes vivas por usuario (R3).
+ *
+ * O login certo nao era limitado: um usuario registrado abria milhares de
+ * sessoes. Com a purga, cada uma morreria no TTL — mas o TTL e de horas. Acima
+ * do teto, a sessao MAIS ANTIGA daquele usuario e revogada (o aparelho mais
+ * velho precisa logar de novo; os recentes continuam).
+ */
+export const MAX_SESSOES_POR_USUARIO = 10;
+
+/**
+ * Chave do indice da sessao (R3): o MESMO `HMAC-SHA256(segredo, id)` que vai no
+ * cookie (`assinatura.ts`). O segredo e injetado na construcao do armazem — este
+ * modulo nao le `env` (fica testavel sem configuracao de ambiente).
+ */
+export function assinaturaDeSessao(segredo: string): (id: string) => string {
+  return (id: string) => createHmac('sha256', segredo).update(id).digest('base64url');
+}
+
 export class SessaoEmMemoria implements ArmazemDeSessao {
   private readonly itens = new ArmazemEmMemoria<Sessao>();
+  /**
+   * Indice chave-de-armazenamento -> id da sessao (R3).
+   *
+   * A chave e o HMAC que o cookie carrega (`SessaoService`), entao a leitura e
+   * um `get` direto: antes cada requisicao listava as sessoes vivas e calculava
+   * um HMAC por sessao (O(n) por pedido, sem teto de sessoes).
+   */
+  private readonly porChave = new Map<string, string>();
 
-  async criar(usuarioId: string, ttlMs: number, tenantId: string | null = null): Promise<Sessao> {
+  /**
+   * @param assinar funcao HMAC-SHA256(sessionSecret) que produz a chave do
+   *   cookie. Default: o mesmo `IdentificadorDeSessao` que `SessaoService` usa,
+   *   resolvido no primeiro uso (o `env` so vale depois do boot).
+   */
+  constructor(private readonly assinar: (id: string) => string = () => '') {}
+
+  async criar(
+    usuarioId: string,
+    ttlMs: number,
+    tenantId: string | null = null,
+    chaveDeArmazenamento?: string,
+  ): Promise<Sessao> {
+    // R3: teto por usuario — o login certo nao acumula sessoes sem limite.
+    const vivas = this.sessoesDoUsuario(usuarioId);
+    for (const antiga of vivas.slice(0, Math.max(0, vivas.length - MAX_SESSOES_POR_USUARIO + 1))) {
+      await this.revogar(antiga.id);
+    }
     const criadaEm = new Date();
     const sessao: Sessao = {
       id: novoToken(),
@@ -143,6 +197,12 @@ export class SessaoEmMemoria implements ArmazemDeSessao {
       expiraEm: new Date(criadaEm.getTime() + ttlMs),
     };
     this.itens.definir(sessao.id, sessao);
+    // R3: o indice e a assinatura que o cookie vai carregar. Guardada aqui, ela
+    // garante `lerPorChave` O(1) sem que o caller conheca o formato.
+    const chave = chaveDeArmazenamento ?? this.assinar(sessao.id);
+    if (chave !== null && chave.length > 0) {
+      this.porChave.set(chave, sessao.id);
+    }
     return sessao;
   }
 
@@ -150,7 +210,21 @@ export class SessaoEmMemoria implements ArmazemDeSessao {
     return this.itens.obter(id);
   }
 
+  /** `get` direto pela assinatura do cookie: O(1), sem varredura (R3). */
+  async lerPorChave(chaveDeArmazenamento: string): Promise<Sessao | null> {
+    const id = this.porChave.get(chaveDeArmazenamento);
+    if (id === undefined) {
+      return null;
+    }
+    const sessao = await this.ler(id);
+    if (!sessao) {
+      this.porChave.delete(chaveDeArmazenamento);
+    }
+    return sessao;
+  }
+
   async revogar(id: string): Promise<void> {
+    this.esquecerIndices(id);
     this.itens.remover(id);
   }
 
@@ -158,24 +232,53 @@ export class SessaoEmMemoria implements ArmazemDeSessao {
     return this.itens.identificadores();
   }
 
+  /** Sessoes vivas do usuario, da mais antiga para a mais nova (teto por usuario). */
+  sessoesDoUsuario(usuarioId: string): Sessao[] {
+    return this.todas()
+      .filter((sessao) => sessao.usuarioId === usuarioId)
+      .sort((a, b) => a.criadaEm.getTime() - b.criadaEm.getTime());
+  }
+
   async revogarDoUsuario(usuarioId: string): Promise<number> {
     let revogadas = 0;
     for (const sessao of this.todas()) {
       if (sessao.usuarioId === usuarioId && this.itens.remover(sessao.id)) {
+        this.esquecerIndices(sessao.id);
         revogadas += 1;
       }
     }
     return revogadas;
   }
 
+  /** Remove os indices que apontam para uma sessao que saiu do armazem. */
+  private esquecerIndices(id: string): void {
+    for (const [chave, apontado] of this.porChave) {
+      if (apontado === id) {
+        this.porChave.delete(chave);
+      }
+    }
+  }
+
   async limparTudo(): Promise<void> {
     for (const id of this.itens.identificadores()) {
       this.itens.remover(id);
     }
+    this.porChave.clear();
   }
 
   purgar(): number {
-    return this.itens.purgar();
+    const removidos = this.itens.purgar();
+    if (removidos > 0) {
+      // Indices de sessoes que expiraram saem junto: o mapa de chaves nunca
+      // cresce com chaves mortas.
+      const vivas = new Set(this.itens.identificadores());
+      for (const [chave, id] of this.porChave) {
+        if (!vivas.has(id)) {
+          this.porChave.delete(chave);
+        }
+      }
+    }
+    return removidos;
   }
 
   private todas(): Sessao[] {

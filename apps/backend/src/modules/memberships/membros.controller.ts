@@ -1,4 +1,4 @@
-import { Body, Controller, Post, Req } from '@nestjs/common';
+import { Body, Controller, HttpCode, HttpStatus, Post, Req } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Erros } from '../../common/errors/erros';
 import type { RequisicaoAutenticada } from '../../common/tenant/request-context';
@@ -22,6 +22,7 @@ export class MembrosController {
    * `organizationId` da URL so e aceito quando coincide (senao 404).
    */
   @Post()
+  @HttpCode(HttpStatus.CREATED)
   @Papeis('ADMINISTRADOR_MUNICIPAL')
   @ApiOperation({ summary: 'Convida um usuario para a organizacao (admin).' })
   convidar(@Body() corpo: unknown, @Req() requisicao: RequisicaoAutenticada) {

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { ErroDeAplicacao, Erros } from '../../common/errors/erros';
+import { Erros } from '../../common/errors/erros';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import type { TenantContexto } from '../../common/tenant/scope.rules';
 import { withTenant } from '../../database/tenant-context';
@@ -10,13 +10,17 @@ export interface ConviteDeMembro {
 }
 
 /**
- * Resposta unica do convite (C7). Vale para "e-mail sem conta" e para "ja e
- * membro": o admin que convida nao consegue enumerar a plataforma nem
- * distinguir cadastro de vinculo.
+ * Resposta unica do convite (R4/C7): MESMO status e MESMO corpo para e-mail com
+ * conta, sem conta ou ja membro. Nao carrega id, status do vinculo nem o
+ * e-mail — nada que distinga os casos.
  */
-function conviteUniforme(): ErroDeAplicacao {
-  return Erros.conflito('Convite nao aplicado: verifique o e-mail informado.');
+export interface ConviteRegistrado {
+  mensagem: string;
 }
+
+export const CONVITE_REGISTRADO: ConviteRegistrado = Object.freeze({
+  mensagem: 'Convite registrado. Verifique a situacao do membro na lista da organizacao.',
+});
 
 @Injectable()
 export class MembrosService {
@@ -26,20 +30,38 @@ export class MembrosService {
    * Convida um usuario existente para a organizacao DO CONTEXTO. Tudo numa
    * transacao `withTenant`: membro + auditoria caem juntos no rollback.
    * `usuario` e global (P-06): busca por e-mail e depois cria o vinculo.
+   *
+   * R4/C7: a resposta e UNIFORME. Quem convida recebe sempre o mesmo status e o
+   * mesmo corpo — com conta, sem conta ou ja membro. O convite de e-mail sem
+   * cadastro fica registrado na auditoria (pendencias de convite), entao a
+   * resposta uniforme nao custa informacao operacional.
    */
-  async convidar(ctx: TenantContexto, convite: ConviteDeMembro) {
+  async convidar(ctx: TenantContexto, convite: ConviteDeMembro): Promise<ConviteRegistrado> {
     if (!ctx.tenantId || !ctx.userId) {
       throw Erros.proibido();
     }
-    // C7: a resposta NAO pode dizer se o e-mail tem conta (enumeração). Sem
-    // conta e "já é membro" devolvem o mesmo 409, com a mesma mensagem e no
-    // mesmo formato: quem convida ve so "convite registrado ou pendente".
     const usuario = await this.prisma.usuario.findUnique({
       where: { email: convite.email },
       select: { id: true },
     });
+
     if (!usuario) {
-      throw conviteUniforme();
+      // Sem conta: registra a intencao na auditoria (mesmo tenant, mesma
+      // transacao) e responde como qualquer outro convite.
+      await withTenant(this.prisma, ctx, async (tx) => {
+        await tx.auditoria.create({
+          data: {
+            tenantId: ctx.tenantId ?? '',
+            usuarioId: ctx.userId ?? '',
+            acao: 'CONVITE_PENDENTE',
+            entidade: 'membro_organizacao',
+            entidadeId: null,
+            dados: { papel: convite.papel },
+          },
+          select: { id: true },
+        });
+      });
+      return CONVITE_REGISTRADO;
     }
 
     return withTenant(this.prisma, ctx, async (tx) => {
@@ -48,7 +70,7 @@ export class MembrosService {
         select: { id: true },
       });
       if (existente) {
-        throw conviteUniforme();
+        return CONVITE_REGISTRADO;
       }
 
       const membro = await tx.membroOrganizacao.create({
@@ -74,14 +96,7 @@ export class MembrosService {
         select: { id: true },
       });
 
-      return {
-        id: membro.id,
-        papel: membro.papel,
-        status: membro.status,
-        criadoEm: membro.criadoEm.toISOString(),
-        // Sem `email` (API_HTTP.md E6): o vinculo sim, os dados pessoais nao.
-        usuario: { id: usuario.id },
-      };
+      return CONVITE_REGISTRADO;
     });
   }
 }

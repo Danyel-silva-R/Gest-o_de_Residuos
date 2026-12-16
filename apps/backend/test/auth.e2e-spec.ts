@@ -12,6 +12,8 @@ import {
 import { Navegador, subirAplicacao } from './apoio/cliente';
 import { lerTokenEntregue } from './apoio/recuperacao';
 import { CADASTROS_POR_IP } from '../src/modules/auth/limite-de-cadastro';
+import { ARMAZEM_DE_TENTATIVAS, type ArmazemDeTentativas } from '../src/modules/auth/estado';
+import { MAX_SESSOES_POR_USUARIO } from '../src/modules/auth/estado';
 import { env } from '../src/common/config/env.instance';
 import {
   ARMAZEM_DE_RECUPERACAO,
@@ -131,6 +133,29 @@ describe('auth (e2e)', () => {
     expect(criado).toBeNull();
   });
 
+  it('corpo invalido nao consome a cota de cadastro do IP (R5)', async () => {
+    const ip = '198.51.100.41';
+    const navegador = new Navegador(app, ip);
+    await navegador.pegarCsrf();
+
+    // Cinco corpos que nem chegam ao Argon2id: a validacao recusa antes.
+    for (let indice = 0; indice < CADASTROS_POR_IP + 1; indice += 1) {
+      const invalido = await navegador.postComCsrf('/api/v1/auth/register', {
+        nome: 'Sem email',
+      });
+      expect(invalido.status).toBe(400);
+    }
+
+    // A cota continua inteira: quem digitou errado cinco vezes ainda consegue
+    // se cadastrar (antes, o 400 consumia a vaga e o 6o gerava 429).
+    const valido = await navegador.postComCsrf('/api/v1/auth/register', {
+      nome: 'Cidadao do IP compartilhado',
+      email: 'cota-invalida@exemplo.com',
+      senha: 'Senha@123',
+    });
+    expect(valido.status).toBe(201);
+  });
+
   it('login emite cookie HttpOnly (sem Secure fora de producao) e abre sessao', async () => {
     const usuario = await criarUsuario({ email: 'login@exemplo.com' });
     const navegador = new Navegador(app);
@@ -190,6 +215,106 @@ describe('auth (e2e)', () => {
     } finally {
       Object.assign(env, { cookieSeguro: original });
     }
+  });
+
+  it('com TRUST_PROXY_HOPS=0 o X-Forwarded-For forjado nao muda a chave do throttle (R2)', async () => {
+    const armazem = app.get<ArmazemDeTentativas>(ARMAZEM_DE_TENTATIVAS);
+    const original = env.trustProxyHops;
+
+    try {
+      // Sem proxy confiavel configurado: o cabecalho e ruido do cliente.
+      Object.assign(env, { trustProxyHops: 0 });
+
+      // Cada tentativa forja um IP DIFERENTE no cabecalho; se ele valesse, o
+      // atacante rodaria a chave a cada pedido e escaparia do limite.
+      for (let tentativa = 0; tentativa < env.loginMaxTentativas; tentativa += 1) {
+        const navegador = new Navegador(app, `10.0.0.${tentativa + 1}`);
+        await navegador.pegarCsrf();
+        const falha = await navegador.postComCsrf('/api/v1/auth/login', {
+          email: 'ip-forjado@exemplo.com',
+          senha: 'senha-errada',
+        });
+        expect(falha.status).toBe(401);
+      }
+
+      // Todas as falhas caíram na chave do SOCKET, nenhuma na do cabecalho.
+      const chaves = [...(armazem as unknown as { itens: Map<string, unknown> }).itens.keys()];
+      const deIp = chaves.filter((chave) => chave.startsWith('ip:'));
+      expect(deIp.length).toBe(1);
+      expect(deIp[0]?.startsWith('ip:10.0.0.')).toBe(false);
+
+      // E a proxima tentativa, com outro cabecalho inventado, ja esta bloqueada.
+      const outro = new Navegador(app, '10.0.0.99');
+      await outro.pegarCsrf();
+      const bloqueada = await outro.postComCsrf('/api/v1/auth/login', {
+        email: 'ip-forjado2@exemplo.com',
+        senha: 'senha-errada',
+      });
+      expect(bloqueada.status).toBe(429);
+      expect(Number(bloqueada.headers['retry-after'])).toBeGreaterThan(0);
+    } finally {
+      Object.assign(env, { trustProxyHops: original });
+    }
+  });
+
+  it('ler a sessao e O(1): nao varre todas as sessoes vivas (R3)', async () => {
+    const armazem = app.get<ArmazemDeSessao>(ARMAZEM_DE_SESSAO);
+    const usuario = await criarUsuario({ email: 'muitas-sessoes@exemplo.com' });
+
+    const primeira = new Navegador(app, '198.51.100.50');
+    await primeira.pegarCsrf();
+    await primeira.postComCsrf('/api/v1/auth/login', {
+      email: usuario.email,
+      senha: usuario.senha,
+    });
+
+    // "Login bem-sucedido nao e limitado": centenas de sessoes vivas no armazem
+    // (uma por usuario, para nao esbarrar no teto por usuario do R3).
+    for (let indice = 0; indice < 300; indice += 1) {
+      await armazem.criar(`usuario-${indice}`, 3_600_000, null);
+    }
+
+    // O armazem conta os `get` e as leituras da lista de identificadores: a
+    // versao antiga listava TODAS as sessoes e assinava cada uma por requisicao.
+    // Instrumenta o proprio Map: uma leitura por chave aparece aqui.
+    const itens = (armazem as unknown as { itens: { identificadores(): string[] } }).itens;
+    const listagens = jest.spyOn(itens, 'identificadores');
+
+    try {
+      const resposta = await primeira.get('/api/v1/me');
+      expect(resposta.status).toBe(200);
+    } finally {
+      // Nenhuma listagem das sessoes vivas: o cookie identifica a chave direto.
+      expect(listagens).not.toHaveBeenCalled();
+      listagens.mockRestore();
+    }
+  });
+
+  it('login repetido nao acumula sessoes sem teto por usuario (R3)', async () => {
+    const armazem = app.get<ArmazemDeSessao>(ARMAZEM_DE_SESSAO);
+    const usuario = await criarUsuario({ email: 'teto-sessoes@exemplo.com' });
+
+    for (let indice = 0; indice < MAX_SESSOES_POR_USUARIO + 5; indice += 1) {
+      const navegador = new Navegador(app, `203.0.113.${indice + 1}`);
+      await navegador.pegarCsrf();
+      const resposta = await navegador.postComCsrf('/api/v1/auth/login', {
+        email: usuario.email,
+        senha: usuario.senha,
+      });
+      expect(resposta.status).toBe(200);
+    }
+
+    // Teto por usuario: a sessao mais antiga sai, a mais nova vale.
+    const vivas = await armazem.sessoesDoUsuario(usuario.id);
+    expect(vivas.length).toBe(MAX_SESSOES_POR_USUARIO);
+
+    const ultima = new Navegador(app, '203.0.113.250');
+    await ultima.pegarCsrf();
+    await ultima.postComCsrf('/api/v1/auth/login', {
+      email: usuario.email,
+      senha: usuario.senha,
+    });
+    expect((await ultima.get('/api/v1/me')).status).toBe(200);
   });
 
   it('csrf legivel pelo front (sem HttpOnly) e sid opaco (com HttpOnly)', async () => {

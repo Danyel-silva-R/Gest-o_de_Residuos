@@ -12,6 +12,7 @@ import {
   ARMAZEM_DE_RECUPERACAO,
   ARMAZEM_DE_SESSAO,
   ARMAZEM_DE_TENTATIVAS,
+  assinaturaDeSessao,
   RecuperacaoEmMemoria,
   SessaoEmMemoria,
   TentativasEmMemoria,
@@ -41,7 +42,13 @@ import { SessaoService } from './sessao.service';
   controllers: [AuthController],
   providers: [
     { provide: HashDeSenha, useFactory: () => new HashArgon2(env.argon2) },
-    { provide: ARMAZEM_DE_SESSAO, useClass: SessaoEmMemoria },
+    {
+      // R3: o armazem indexa a sessao pelo MESMO HMAC que o cookie carrega
+      // (`SessaoService` usa `IdentificadorDeSessao.assinar`). Assim a leitura e
+      // um `get` direto, e nao uma varredura com um HMAC por sessao viva.
+      provide: ARMAZEM_DE_SESSAO,
+      useFactory: () => new SessaoEmMemoria(assinaturaDeSessao(env.sessionSecret)),
+    },
     { provide: ARMAZEM_DE_TENTATIVAS, useClass: TentativasEmMemoria },
     { provide: ARMAZEM_DE_RECUPERACAO, useClass: RecuperacaoEmMemoria },
     {

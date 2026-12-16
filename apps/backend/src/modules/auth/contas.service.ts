@@ -107,7 +107,13 @@ export class ContasService {
     };
   }
 
-  /** Abre sessao para o usuario (o cookie e montado pelo controller). */
+  /**
+   * Abre sessao para o usuario (o cookie e montado pelo controller).
+   *
+   * R3: o armazem indexa a sessao pela assinatura que vai no cookie
+   * (`assinatura.assinar(id)`), entao a leitura numa requisicao e um `get`
+   * direto — nunca uma varredura das sessoes vivas.
+   */
   async abrirSessao(usuarioId: string, ttlMs: number): Promise<Sessao> {
     return this.armazemDeSessao.criar(usuarioId, ttlMs);
   }

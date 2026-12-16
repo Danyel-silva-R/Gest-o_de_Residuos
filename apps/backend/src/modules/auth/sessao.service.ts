@@ -26,19 +26,20 @@ export class SessaoService implements LeitorDeSessao {
     @Inject(ARMAZEM_DE_SESSAO) private readonly armazem: ArmazemDeSessao,
     private readonly csrf: CsrfService,
   ) {
-    this.assinatura = new IdentificadorDeSessao(env.sessionSecret, () =>
-      this.armazem.identificadores(),
-    );
+    // R3: a assinatura nao consulta mais a lista de sessoes — o cookie vira a
+    // chave do `get` no armazem.
+    this.assinatura = new IdentificadorDeSessao(env.sessionSecret);
   }
 
   async ler(
     token: string,
   ): Promise<{ id: string; usuarioId: string; tenantId?: string | null } | null> {
-    const id = this.assinatura.conferir(token);
-    if (!id) {
+    // R3: o cookie JA e a chave. `lerPorChave` e um `get` direto — antes cada
+    // requisicao listava as sessoes vivas e calculava um HMAC por sessao.
+    if (typeof token !== 'string' || token.length === 0) {
       return null;
     }
-    const sessao = await this.armazem.ler(id);
+    const sessao = await this.armazem.lerPorChave(token);
     return sessao
       ? { id: sessao.id, usuarioId: sessao.usuarioId, tenantId: sessao.tenantId ?? null }
       : null;

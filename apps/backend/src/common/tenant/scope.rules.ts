@@ -141,22 +141,37 @@ export function ehUuid(valor: string | null | undefined): boolean {
 const SEGMENTOS_RESERVADOS = new Set(['public', 'publicas', 'ativas']);
 
 /**
- * Extrai o `organizationId` do caminho da URL (`/organizations/:id/...`).
+ * `organizationId` da URL, lido do PARAMETRO DE ROTA resolvido pelo Express
+ * (R1/C8) — nunca inferido do caminho.
  *
- * C8: a versao anterior so reconhecia 36 caracteres hexadecimais. Com
- * `/organizations/qualquer-coisa/members` o valor voltava `null`, a comparacao
- * com o vinculo era PULADA e o chamador recebia 200 com os proprios dados.
- * Agora qualquer segmento (menos as rotas fixas) precisa ser UUID — o
- * interceptor responde 404 antes de consultar.
+ * A versao anterior casava `/organizations/([^/]+)` no `originalUrl`, com
+ * regex case-sensitive. O roteador do Express e case-insensitive: em
+ * `/api/v1/ORGANIZATIONS/nao-e-uuid/members` a rota casava, o regex devolvia
+ * `null`, a checagem era PULADA e o chamador recebia 200 com os proprios dados.
+ * `requisicao.params` vem do proprio `Router`, com o mesmo case-folding que ele
+ * usa para decidir a rota — nao ha como divergir.
+ *
+ * Devolve `null` quando a rota nao tem o parametro. Rota com segmento fixo
+ * (`/organizations/public`) resolve outro handler: o parametro nem existe.
  */
-export function organizationIdDaUrl(caminho: string | undefined): string | null {
-  if (!caminho) {
-    return null;
+export function organizationIdDaUrl(
+  parametros: Record<string, string | undefined> | undefined,
+): string | null {
+  const valor = parametros?.['organizationId'];
+  return typeof valor === 'string' && valor.length > 0 ? valor : null;
+}
+
+/**
+ * Um segmento que deveria ser id e nao e UUID canonico — `/i`, qualquer caixa
+ * (o roteador do Express tambem ignora a caixa).
+ */
+export function organizationIdInvalido(
+  parametros: Record<string, string | undefined> | undefined,
+): boolean {
+  const valor = organizationIdDaUrl(parametros);
+  if (valor === null) {
+    return false;
   }
-  const semQuery = caminho.split('?')[0] ?? '';
-  const segmento = /\/organizations\/([^/]+)(?:\/|$)/.exec(semQuery)?.[1] ?? null;
-  if (segmento === null || SEGMENTOS_RESERVADOS.has(segmento.toLowerCase())) {
-    return null;
-  }
-  return segmento;
+  const canonico = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  return !canonico.test(valor) || SEGMENTOS_RESERVADOS.has(valor.toLowerCase());
 }

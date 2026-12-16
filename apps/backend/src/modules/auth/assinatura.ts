@@ -35,33 +35,25 @@ export function novoIdentificadorDeSessao(): string {
  * Identificador de sessao (UUID v4, nunca sai do servidor) e a assinatura que
  * vai no cookie.
  *
- * O armazem guarda a sessao pelo identificador; o cookie carrega
- * `HMAC-SHA256(sessionSecret, id)`. `conferir` procura o identificador cuja
- * assinatura bate com o cookie — comparacao em tempo constante, sem mapa
- * reverso guardado no processo.
+ * O cookie carrega `HMAC-SHA256(sessionSecret, id)`, nunca o id. `assinar`
+ * produz o valor do cookie e `conferir` valida um valor recebido contra um
+ * identificador conhecido. A leitura da sessao (R3) nao percorre mais a lista:
+ * o armazem indexa pela assinatura, entao o cookie vira a chave de um `get`.
  */
 export class IdentificadorDeSessao {
-  constructor(
-    private readonly segredo: string,
-    private readonly identificadores: () => readonly string[] = () => [],
-  ) {}
+  constructor(private readonly segredo: string) {}
 
   /** Valor do cookie para o identificador guardado no armazem. */
   assinar(sessaoId: string): string {
     return hmac(this.segredo, sessaoId);
   }
 
-  /** Identificador cujo cookie confere; `null` quando o valor foi inventado. */
-  conferir(valor: string | undefined): string | null {
+  /** `true` quando `valor` e a assinatura de `sessaoId` (comparacao constante). */
+  conferir(valor: string | undefined, sessaoId: string): boolean {
     if (typeof valor !== 'string' || valor.length === 0) {
-      return null;
+      return false;
     }
-    for (const candidato of this.identificadores()) {
-      if (iguaisEmTempoConstante(valor, this.assinar(candidato))) {
-        return candidato;
-      }
-    }
-    return null;
+    return iguaisEmTempoConstante(valor, this.assinar(sessaoId));
   }
 }
 

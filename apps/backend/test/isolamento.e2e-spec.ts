@@ -183,20 +183,34 @@ describe('isolamento por tenant (e2e)', () => {
     };
 
     const semConta = await convidar('nao-existe-convite@exemplo.com');
-
-    // Convite valido responde 201, mas o corpo nao repete o e-mail (E6).
     const comConta = await convidar('existe-convite@exemplo.com');
-    expect(comConta.status).toBe(201);
-    expect(JSON.stringify(comConta.corpo)).not.toContain('existe-convite@exemplo.com');
 
-    // Quem convida nao descobre se o e-mail tem cadastro: a recusa e a mesma
-    // para "sem conta" e para "ja e membro", com a mesma mensagem.
-    expect(semConta.status).toBe(409);
+    // R4/C7: a resposta e a MESMA (status e corpo) com ou sem conta. Antes, 409
+    // para "sem conta" e 201 para "com conta" entregavam a existencia do
+    // cadastro a qualquer admin da plataforma.
+    expect(comConta.status).toBe(semConta.status);
+    expect(comConta.corpo).toEqual(semConta.corpo);
+    for (const corpo of [comConta.corpo, semConta.corpo]) {
+      const texto = JSON.stringify(corpo);
+      expect(texto).not.toContain('existe-convite@exemplo.com');
+      expect(texto).not.toContain('nao-existe-convite@exemplo.com');
+      // Nem o status do vinculo (CONVIDADO) nem o id de usuario vazam.
+      expect(corpo.usuario).toBeUndefined();
+      expect(corpo.status).toBeUndefined();
+    }
+
+    // O convite para conta existente foi registrado de fato (nao e so um 202):
+    // o vinculo CONVIDADO aparece na lista de membros da organizacao.
+    const lista = await navegador.get(`/api/v1/organizations/${org.id}/members`);
+    expect(lista.status).toBe(200);
+    const membros = lista.body as { status?: string }[];
+    expect(membros.filter((membro) => membro.status === 'CONVIDADO').length).toBe(1);
+
+    // E o segundo convite para o mesmo e-mail ja e "ja e membro" e cai no mesmo
+    // formato uniforme.
     const repetido = await convidar('existe-convite@exemplo.com');
     expect(repetido.status).toBe(semConta.status);
-    expect(repetido.corpo.message).toBe(semConta.corpo.message);
-    expect(repetido.corpo.code).toBe(semConta.corpo.code);
-    expect(JSON.stringify(semConta.corpo)).not.toContain('existe-convite@exemplo.com');
+    expect(repetido.corpo).toEqual(semConta.corpo);
   });
 
   it('organizationId que nao e UUID na URL responde 404 (nunca contorna o vinculo)', async () => {
@@ -217,6 +231,42 @@ describe('isolamento por tenant (e2e)', () => {
     }
 
     // E o UUID legitimo continua funcionando (nada de bloquear demais).
+    expect((await navegador.get(`/api/v1/organizations/${org.id}/members`)).status).toBe(200);
+  });
+
+  it('rota com maiusculas ou segmento reservado tambem responde 404 (C8/R1)', async () => {
+    const org = await criarOrganizacao({ nome: 'Prefeitura Case' });
+    const navegador = await entrarComoAdmin('admin-case@exemplo.com', org.id);
+
+    // O roteador do Express e case-insensitive: `/ORGANIZATIONS/nao-e-uuid/members`
+    // casa a rota. Antes, o regex do caminho (case-sensitive) devolvia `null`,
+    // a checagem da URL era PULADA e a resposta era 200 com os dados do
+    // proprio chamador.
+    for (const caminho of [
+      `/api/v1/ORGANIZATIONS/nao-e-uuid/members`,
+      `/api/v1/Organizations/nao-e-uuid/members`,
+      `/api/v1/organizations/Public/members`,
+      `/api/v1/ORGANIZATIONS/${org.id.toUpperCase()}/members`,
+    ]) {
+      const resposta = await navegador.get(caminho);
+      expect([caminho, resposta.status]).toEqual([caminho, 404]);
+    }
+
+    // Nenhuma escrita: o 404 acontece antes de qualquer consulta.
+    const antes = await bancoAdmin().auditoria.count();
+    for (const caminho of ['/api/v1/ORGANIZATIONS/nao-e-uuid/members']) {
+      const resposta = await navegador.postComCsrf(caminho, {
+        email: 'convidado-case@exemplo.com',
+        papel: 'OPERADOR',
+      });
+      expect([caminho, resposta.status]).toEqual([caminho, 404]);
+    }
+    expect(await bancoAdmin().auditoria.count()).toBe(antes);
+    expect(
+      await bancoAdmin().usuario.findUnique({ where: { email: 'convidado-case@exemplo.com' } }),
+    ).toBeNull();
+
+    // O UUID legitimo na URL continua valendo, em qualquer caixa.
     expect((await navegador.get(`/api/v1/organizations/${org.id}/members`)).status).toBe(200);
   });
 

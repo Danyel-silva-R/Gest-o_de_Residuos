@@ -45,12 +45,17 @@ export class AuthController {
     @Req() requisicao: RequisicaoAutenticada,
     @Res({ passthrough: true }) _resposta: RespostaHttp,
   ): Promise<UsuarioAutenticado> {
-    // C5: cada cadastro custa um Argon2id de 64 MiB; o IP tem cota.
-    await this.limiteDeCadastro.consumir(obterIp(requisicao));
+    // R5: a cota vale para cadastros VALIDOS (os que gastam Argon2id). O corpo
+    // e validado antes: cinco POSTs malformados de um IP compartilhado (NAT,
+    // operadora movel) nao podiam bloquear o cadastro de todo mundo.
     const resultado = esquemaCadastro.safeParse(corpo);
     if (!resultado.success) {
+      // Corpo invalido quase nao custa: conta num limite mais largo, para a
+      // rota ainda ter um teto.
+      await this.limiteDeCadastro.consumirInvalido(obterIp(requisicao));
       throw Erros.entradaInvalida(errosDeCampo(resultado.error));
     }
+    await this.limiteDeCadastro.consumir(obterIp(requisicao));
     return this.contas.cadastrar(resultado.data);
   }
 

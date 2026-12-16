@@ -18,6 +18,13 @@ export async function criarAplicacao(): Promise<INestApplication> {
 
   // `/health` fica fora do prefixo: e o liveness do deploy, publico e sem banco.
   app.setGlobalPrefix('api/v1', { exclude: ['health'] });
+  // R2: o Express resolve `req.ip` pela cadeia `X-Forwarded-For` com o numero
+  // de saltos confiaveis — descartando o que o cliente inventou. Com 0 (default)
+  // o IP e o do socket e o cabecalho nunca e acreditado.
+  const express = app.getHttpAdapter().getInstance() as unknown as {
+    set(chave: string, valor: unknown): void;
+  };
+  express.set('trust proxy', env.trustProxyHops);
   app.use(cookieParser());
   // Validacao dos corpos e feita com zod por rota (`dto.ts`): o ValidationPipe
   // do Nest exigiria `class-validator`, dependencia que nao usamos.

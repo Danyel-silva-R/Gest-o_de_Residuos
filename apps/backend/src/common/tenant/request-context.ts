@@ -7,6 +7,12 @@ export interface RequisicaoAutenticada {
   requestId?: string;
   originalUrl?: string;
   url?: string;
+  /**
+   * Parametros de rota resolvidos pelo Express (recurso do `Router`, com o
+   * mesmo case-folding que ele usa para rotear). E a fonte do `organizationId`
+   * (C8/R1) — inferir pelo caminho deixava passar `/ORGANIZATIONS/...`.
+   */
+  params?: Record<string, string | undefined>;
   method?: string;
   ip?: string;
   /** Igual ao Express: `remoteAddress` do socket. */
@@ -41,21 +47,43 @@ export interface RespostaHttp {
  * - Desligado (default): so o socket, nunca o cabecalho do cliente (um atacante
  *   inventaria `X-Forwarded-For: 1.2.3.4` e escaparia de todo limite).
  */
+/**
+ * IP de origem (R2), resolvido com a MESMA regra do Express (`trust proxy`):
+ *
+ * - `TRUST_PROXY_HOPS=0`: IP do socket; `X-Forwarded-For` nunca e acreditado
+ *   (um cliente forjaria `X-Forwarded-For: 1.2.3.4` e escaparia de todo
+ *   limite/cota).
+ * - `N>0`: a cadeia do cabecalho e `cliente, proxy1, ..., proxyN`. O cliente e
+ *   o item a ESQUERDA DO ULTIMO SALTO — o que os proxies confiaveis viram.
+ *   Nunca o primeiro item: esse e escrito pelo cliente.
+ *
+ * `socket.remoteAddress` e o fallback quando o Express ja nao preenche `ip`
+ * (ex.: conexao sem socket, como alguns testes).
+ */
 export function obterIp(requisicao: RequisicaoAutenticada): string {
   const doSocket = requisicao.socket?.remoteAddress ?? null;
-  if (!env.trustProxy) {
-    // `req.ip` do Express so existe quando ele confia no proxy; sem confianca,
-    // vale o socket (nunca o cabecalho: um atacante inventaria
-    // `X-Forwarded-For: 1.2.3.4` e escaparia de todo limite).
-    return requisicao.ip ?? doSocket ?? 'desconhecido';
+  const saltos = env.trustProxyHops;
+  if (saltos <= 0) {
+    // Zero saltos confiaveis: vale o socket, NUNCA `req.ip`. O Express pode
+    // estar configurado com `trust proxy` (fixado no boot) e preencher
+    // `req.ip` a partir do cabecalho — que, sem proxy confiavel, e do cliente.
+    return limitar(doSocket ?? 'desconhecido');
   }
+
   const encaminhado = requisicao.headers['x-forwarded-for'];
-  const primeiro = (Array.isArray(encaminhado) ? encaminhado[0] : encaminhado)
-    ?.split(',')[0]
-    ?.trim();
-  return primeiro && primeiro.length > 0 && primeiro.length <= 60
-    ? primeiro
-    : (requisicao.ip ?? doSocket ?? 'desconhecido');
+  const cadeia = (Array.isArray(encaminhado) ? encaminhado.join(',') : (encaminhado ?? ''))
+    .split(',')
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
+  // Indice do cliente: da direita para a esquerda, pulando os saltos confiaveis.
+  const indice = cadeia.length - saltos;
+  const cliente = indice >= 0 ? cadeia[indice] : undefined;
+  return limitar(cliente ?? requisicao.ip ?? doSocket ?? 'desconhecido');
+}
+
+/** Um IP plausivel nunca passa de 60 caracteres; o resto e poluicao. */
+function limitar(valor: string): string {
+  return valor.length > 0 && valor.length <= 60 ? valor : 'desconhecido';
 }
 
 export function obterUserAgent(requisicao: RequisicaoAutenticada): string | undefined {

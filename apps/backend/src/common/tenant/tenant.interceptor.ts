@@ -11,7 +11,7 @@ import type { Observable } from 'rxjs';
 import { Erros } from '../errors/erros';
 import {
   decidirEscopo,
-  ehUuid,
+  organizationIdInvalido,
   organizationIdDaUrl,
   ROTA_PADRAO,
   type RegrasRota,
@@ -82,11 +82,12 @@ export class TenantInterceptor implements NestInterceptor {
     // `membro_organizacao` tem RLS por tenant: a consulta precisa de um
     // candidato a tenant (o da URL e, na falta dele, o ativo da sessao). O
     // vinculo devolvido e o que sera aplicado as consultas do handler.
-    // C8: `organizationId` na URL que nao e UUID responde 404 ANTES de qualquer
-    // consulta. Sem isso a comparacao com o vinculo era pulada (segmento
-    // inventado devolvia os dados do proprio chamador).
-    const orgDaUrl = organizationIdDaUrl(requisicao.originalUrl ?? requisicao.url);
-    if (orgDaUrl !== null && !ehUuid(orgDaUrl)) {
+    // C8/R1: o `organizationId` vem do PARAMETRO DE ROTA do Express (mesmo
+    // case-folding do roteador). Se existe e nao e UUID canonico, 404 ANTES de
+    // qualquer consulta — antes a comparacao era pulada e um segmento
+    // inventado (ou em maiusculas) devolvia os dados do proprio chamador.
+    const orgDaUrl = organizationIdDaUrl(requisicao.params);
+    if (organizationIdInvalido(requisicao.params)) {
       throw Erros.naoEncontrado('Organizacao nao encontrada.');
     }
     const vinculo = sessao

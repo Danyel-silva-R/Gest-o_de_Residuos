@@ -34,8 +34,13 @@ export interface ConfiguracaoAmbiente {
   recuperacaoExpiraMinutos: number;
   argon2: { memoriaKib: number; iteracoes: number; paralelismo: number };
   logLevel: 'debug' | 'info' | 'warn' | 'error';
-  /** API atras de proxy reverso confiavel: aceita o IP de X-Forwarded-For. */
-  trustProxy: boolean;
+  /**
+   * Saltos de proxy confiaveis (R2). `0` (default): o IP vem do socket e
+   * `X-Forwarded-For` e ignorado. `1`: um nginx na frente, que acrescenta o IP
+   * do cliente no fim da cadeia — o Express descarta o que o cliente inventou.
+   * Nunca confie no primeiro item do cabecalho: ele e do cliente.
+   */
+  trustProxyHops: number;
   workerAtivo: boolean;
   /** `true` com `COOKIE_SEGURO` (ou origens HTTPS): cookie de sessao e CSRF com Secure. */
   cookieSeguro: boolean;
@@ -124,11 +129,8 @@ const schema = z.object({
   ARGON2_ITERACOES: inteiro(1, 20, 3),
   ARGON2_PARALELISMO: inteiro(1, 16, 1),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
-  /** `true` quando a API roda atras de proxy reverso confiavel (X-Forwarded-For). */
-  TRUST_PROXY: z
-    .enum(['true', 'false'])
-    .default('false')
-    .transform((valor) => valor === 'true'),
+  /** Quantos proxies reversos confiaveis existem na frente da API (0 = nenhum). */
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(0),
   WORKER_ATIVO: z
     .enum(['true', 'false'])
     .default('true')
@@ -236,7 +238,7 @@ export function validarAmbiente(entrada: NodeJS.ProcessEnv): ConfiguracaoAmbient
       paralelismo: dados.ARGON2_PARALELISMO,
     },
     logLevel: dados.LOG_LEVEL,
-    trustProxy: dados.TRUST_PROXY,
+    trustProxyHops: dados.TRUST_PROXY_HOPS,
     workerAtivo: dados.WORKER_ATIVO,
     // C9: o esquema, nao o nome do ambiente, decide `Secure`/`__Host-`. Em
     // `homologacao` por HTTP o default e `false` (cookie nao voa em claro),

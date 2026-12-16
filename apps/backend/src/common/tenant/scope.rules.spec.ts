@@ -1,5 +1,10 @@
 import type { VinculoAtivo } from './scope.rules';
-import { decidirEscopo, ehUuid, organizationIdDaUrl, ROTA_PADRAO } from './scope.rules';
+import {
+  decidirEscopo,
+  organizationIdDaUrl,
+  organizationIdInvalido,
+  ROTA_PADRAO,
+} from './scope.rules';
 
 const ORG_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const ORG_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -129,25 +134,29 @@ describe('regras de escopo por requisicao (isolamento por tenant)', () => {
     expect(veredito.status).toBe(403);
   });
 
-  it('extrai o organizationId do caminho da requisicao', () => {
-    expect(organizationIdDaUrl(`/api/v1/organizations/${ORG_A}/members`)).toBe(ORG_A);
-    expect(organizationIdDaUrl(`/api/v1/organizations/${ORG_A}`)).toBe(ORG_A);
-    expect(organizationIdDaUrl('/api/v1/organizations/public')).toBeNull();
+  it('organizacao vem do parametro de rota, nunca inferida do caminho (R1/C8)', () => {
+    expect(organizationIdDaUrl({ organizationId: ORG_A })).toBe(ORG_A);
+    expect(organizationIdDaUrl({})).toBeNull();
     expect(organizationIdDaUrl(undefined)).toBeNull();
+    // Rota sem o parametro (segmento fixo) resolve outro handler.
+    expect(organizationIdDaUrl({ organizationId: undefined })).toBeNull();
   });
 
-  it('segmento que nao e UUID chega ao interceptor (que responde 404) — C8', () => {
-    // Antes do C8 o regex devolvia `null` e a comparacao era pulada.
-    expect(organizationIdDaUrl('/api/v1/organizations/qualquer-coisa/members')).toBe(
-      'qualquer-coisa',
+  it('parametro que nao e UUID canonico e recusado antes de qualquer consulta (R1/C8)', () => {
+    expect(organizationIdInvalido({ organizationId: ORG_A })).toBe(false);
+    expect(organizationIdInvalido({ organizationId: ORG_A.toUpperCase() })).toBe(false);
+    expect(organizationIdInvalido({ organizationId: 'qualquer-coisa' })).toBe(true);
+    expect(organizationIdInvalido({ organizationId: '123' })).toBe(true);
+    expect(organizationIdInvalido({ organizationId: `${ORG_A}x` })).toBe(true);
+    expect(organizationIdInvalido({ organizationId: 'Public' })).toBe(true);
+    expect(organizationIdInvalido({ organizationId: 'PUBLIC' })).toBe(true);
+    // O formato e o canonico 8-4-4-4-12 (a versao do UUID nao e validada).
+    expect(organizationIdInvalido({ organizationId: '123e4567-e89b-0000-a456-426614' })).toBe(true);
+    expect(organizationIdInvalido({ organizationId: '123e4567e89b0000a456426614174000' })).toBe(
+      true,
     );
-    expect(organizationIdDaUrl('/api/v1/organizations/123/members')).toBe('123');
-    expect(ehUuid(ORG_A)).toBe(true);
-    expect(ehUuid(`${ORG_A}x`)).toBe(false);
-    expect(ehUuid('qualquer-coisa')).toBe(false);
-    expect(ehUuid('123')).toBe(false);
-    expect(ehUuid(null)).toBe(false);
-    // Versao 9 nao existe: nao e UUID aceitavel.
-    expect(ehUuid('123e4567-e89b-9000-a456-426614174000')).toBe(false);
+    // Sem o parametro nao ha o que recusar.
+    expect(organizationIdInvalido({})).toBe(false);
+    expect(organizationIdInvalido(undefined)).toBe(false);
   });
 });

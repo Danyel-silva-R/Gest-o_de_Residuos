@@ -2,8 +2,7 @@ import { createHmac } from 'node:crypto';
 import { IdentificadorDeSessao, TokenDeCsrf } from './assinatura';
 
 describe('assinatura com os segredos do ambiente (B3)', () => {
-  const id = 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d';
-  const sessao = new IdentificadorDeSessao('segredo-de-sessao-bem-longo', () => [id]);
+  const sessao = new IdentificadorDeSessao('segredo-de-sessao-bem-longo');
   const csrf = new TokenDeCsrf('segredo-csrf-bem-longo-tambem');
 
   it('o cookie de sessao carrega o HMAC, nunca o identificador do armazem', () => {
@@ -15,16 +14,17 @@ describe('assinatura com os segredos do ambiente (B3)', () => {
       createHmac('sha256', 'segredo-de-sessao-bem-longo').update(id).digest('base64url'),
     );
     expect(valor).not.toContain(id);
-    expect(sessao.conferir(valor)).toBe(id);
+    expect(sessao.conferir(valor, id)).toBe(true);
   });
 
   it('outro segredo de sessao nao valida o cookie', () => {
     const id = 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d';
     const intruso = new IdentificadorDeSessao('segredo-de-sessao-de-outro');
 
-    expect(intruso.conferir(sessao.assinar(id))).toBeNull();
-    expect(sessao.conferir('')).toBeNull();
-    expect(sessao.conferir('lixo')).toBeNull();
+    expect(intruso.conferir(sessao.assinar(id), id)).toBe(false);
+    expect(sessao.conferir('', id)).toBe(false);
+    expect(sessao.conferir('lixo', id)).toBe(false);
+    expect(sessao.conferir(undefined, id)).toBe(false);
   });
 
   it('cookie CSRF e um token opaco assinado, aceito so quando integro', () => {

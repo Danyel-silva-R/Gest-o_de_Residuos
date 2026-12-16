@@ -8,6 +8,13 @@ import { ARMAZEM_DE_TENTATIVAS, type ArmazemDeTentativas } from './estado';
 export const CADASTROS_POR_IP = 5;
 
 /**
+ * Corpos invalidos aceitos por IP na mesma janela (R5). Bem mais largo: quem
+ * digitou a senha errada varias vezes precisa poder se cadastrar. So existe para
+ * a rota ter um teto de requisicoes — validar e barato, nao abre Argon2id.
+ */
+export const CADASTROS_INVALIDOS_POR_IP = 30;
+
+/**
  * Rate limit do `POST /auth/register` por IP (C5).
  *
  * Cada cadastro custa um Argon2id de 64 MiB; sem limite, um script (ou um
@@ -20,18 +27,30 @@ export class LimiteDeCadastro {
 
   /** Conta mais um cadastro do IP; estoura 429 quando passa do limite. */
   async consumir(ip: string, agora: Date = new Date()): Promise<void> {
+    await this.contar(`cadastro:${ip}`, CADASTROS_POR_IP, agora);
+  }
+
+  /**
+   * Conta um corpo invalido (nunca chega ao Argon2id). Limite mais largo, e o
+   * 429 so aparece depois de muitas tentativas: validar e barato, entao um
+   * erro de digitacao nao pode custar a cota de cadastro (R5).
+   */
+  async consumirInvalido(ip: string, agora: Date = new Date()): Promise<void> {
+    await this.contar(`cadastro-invalido:${ip}`, CADASTROS_INVALIDOS_POR_IP, agora);
+  }
+
+  private async contar(chave: string, teto: number, agora: Date): Promise<void> {
     const janelaMs = env.loginJanelaMinutos * 60_000;
-    const chave = `cadastro:${ip}`;
     const registro = await this.tentativas.ler(chave);
     const recentes = registro?.falhas ?? [];
 
-    // `CADASTROS_POR_IP` cadastros passam; o seguinte cai. A janela e podada na
-    // escrita: o contador nunca carrega entradas antigas.
-    if (recentes.length >= CADASTROS_POR_IP) {
+    // `teto` cadastros passam; o seguinte cai. A janela e podada na escrita: o
+    // contador nunca carrega entradas antigas.
+    if (recentes.length >= teto) {
       const avaliacao = avaliarBloqueioLogin(
         recentes.map((data) => data.getTime()),
         agora.getTime(),
-        CADASTROS_POR_IP,
+        teto,
         janelaMs,
       );
       throw Erros.muitasTentativas(Math.max(1, avaliacao.retryAfterSegundos));
