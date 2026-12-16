@@ -47,6 +47,13 @@ export const Erros = {
 
   conflito: (mensagem: string, code = 'Conflict') => new ErroDeAplicacao(code, mensagem, 409),
 
+  /**
+   * Transicao de estado que a tabela de estados nao permite (aprovar o que ja
+   * foi aprovado, rejeitar o que esta na fila): 409 e NADA gravado.
+   */
+  transicaoInvalida: (mensagem: string) =>
+    new ErroDeAplicacao('RequestStateInvalid', mensagem, 409),
+
   tokenInvalido: (mensagem = 'Token invalido, expirado ou ja utilizado.') =>
     new ErroDeAplicacao('ResetTokenInvalid', mensagem, 400),
 

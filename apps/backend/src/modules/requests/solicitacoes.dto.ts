@@ -48,8 +48,37 @@ export const esquemaCriacao = z.object({
     .max(2000),
 });
 
+/**
+ * `POST /organizations/{id}/requests/{requestId}/reject` (API_HTTP.md E4).
+ * O motivo é obrigatório e vai para `solicitacao.rejeicao_motivo` (o CHECK do
+ * banco recusa `REJEITADA` sem ele). Nunca vem `status` do corpo: a transição
+ * é decidida pela rota nomeada (E6).
+ */
+export const esquemaRejeicao = z.object({
+  motivo: z
+    .string({ message: 'motivo obrigatorio' })
+    .trim()
+    .min(3, { message: 'motivo obrigatorio' })
+    .max(1000, { message: 'motivo excede 1000 caracteres' }),
+});
+
+/**
+ * `POST /organizations/{id}/requests/{requestId}/approve` (API_HTTP.md E4).
+ * O corpo só carrega o que é anotação de quem decidiu; o status resultante
+ * (`APROVADA` ou `EM_FILA`) é do servidor — o estoque é lido no banco.
+ */
+export const esquemaAprovacao = z.object({
+  comentario: z
+    .string()
+    .trim()
+    .max(1000, { message: 'comentario excede 1000 caracteres' })
+    .optional(),
+});
+
 export type DadosListagem = z.infer<typeof esquemaListagem>;
 export type DadosCriacao = z.infer<typeof esquemaCriacao>;
+export type DadosRejeicao = z.infer<typeof esquemaRejeicao>;
+export type DadosAprovacao = z.infer<typeof esquemaAprovacao>;
 
 /**
  * `POST /citizen/requests` (API_HTTP.md E3): `organizationId`, `bairroId`,

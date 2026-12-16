@@ -7,6 +7,7 @@ import {
   recursoDoProtocolo,
   reiniciarContadoresDeProtocolo,
 } from './solicitacoes.rules';
+import { podeDecidir, podeEntrarNaFila, situacaoParaDecidir } from './solicitacoes.rules';
 
 /**
  * Protocolo da solicitação: contador do processo com SEMENTE DO BANCO (E1).
@@ -99,5 +100,47 @@ describe('regras do protocolo', () => {
     } as unknown as Prisma.TransactionClient;
 
     await expect(maiorNumeroEmitido(tx, '202612')).rejects.toThrow(/formato inesperado/i);
+  });
+});
+
+/**
+ * Decide (aprovar/rejeitar) e entra na fila — ETAPAS.md 02:
+ * "aprovar sem estoque resulta em EM_FILA" e "transição inválida não grava".
+ */
+describe('regras da decisão do recepcionista', () => {
+  it('aprovar sem estoque entra na fila; com estoque vira APROVADA', () => {
+    expect(situacaoParaDecidir(true, false)).toBe('EM_FILA');
+    expect(situacaoParaDecidir(true, true)).toBe('APROVADA');
+    expect(situacaoParaDecidir(false, true)).toBe('REJEITADA');
+  });
+
+  it('só o que está PENDENTE é decidido (o resto é 409)', () => {
+    expect(podeDecidir('PENDENTE')).toBe(true);
+    for (const situacao of [
+      'APROVADA',
+      'REJEITADA',
+      'EM_FILA',
+      'AGENDADA',
+      'EM_ATENDIMENTO',
+      'CONCLUIDA',
+      'CANCELADA',
+    ] as const) {
+      expect([situacao, podeDecidir(situacao)]).toEqual([situacao, false]);
+    }
+  });
+
+  it('APROVADA sem estoque é a única entrada na fila', () => {
+    expect(podeEntrarNaFila('APROVADA')).toBe(true);
+    for (const situacao of [
+      'PENDENTE',
+      'REJEITADA',
+      'EM_FILA',
+      'AGENDADA',
+      'EM_ATENDIMENTO',
+      'CONCLUIDA',
+      'CANCELADA',
+    ] as const) {
+      expect([situacao, podeEntrarNaFila(situacao)]).toEqual([situacao, false]);
+    }
   });
 });

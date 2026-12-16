@@ -17,7 +17,7 @@
  * leitura falhar, a criação é recusada (fail-closed): melhor 500 do que um
  * número que pode colidir.
  */
-import { Prisma } from '@prisma/client';
+import { Prisma, type SolicitacaoStatus } from '@prisma/client';
 import { lockRecurso } from '../../database/tenant-context';
 
 /** Prefixo do contrato (migration `20260101000002_integridade`: `SOL-<YYYYMM>-<6 dígitos>`). */
@@ -116,4 +116,36 @@ export async function gerarProtocolo(tx: Tx, tenantId: string, data: Date): Prom
     throw new Error('Nao foi possivel reservar a sequencia do protocolo.');
   }
   return formatarProtocolo(competencia, sequencia);
+}
+
+/**
+ * Decisao do recepcionista (ETAPAS.md 02, PRODUTO.md P3): aprovar com estoque
+ * leva a `APROVADA`; aprovar SEM estoque leva a `EM_FILA` — nunca a erro;
+ * rejeitar leva a `REJEITADA` (o motivo e exigido pela borda e pelo CHECK).
+ */
+export function situacaoParaDecidir(
+  aprovada: boolean,
+  haEstoque: boolean,
+): Extract<SolicitacaoStatus, 'APROVADA' | 'EM_FILA' | 'REJEITADA'> {
+  if (!aprovada) {
+    return 'REJEITADA';
+  }
+  return haEstoque ? 'APROVADA' : 'EM_FILA';
+}
+
+/**
+ * So o que esta `PENDENTE` e decidido. Qualquer outra situacao responde 409 e
+ * nao grava (API_HTTP.md E6): aprovar o ja aprovado ou rejeitar o que esta na
+ * fila nao e uma transicao da tabela de estados.
+ */
+export function podeDecidir(situacao: SolicitacaoStatus): boolean {
+  return situacao === 'PENDENTE';
+}
+
+/**
+ * `APROVADA -> EM_FILA` sem estoque: a unica entrada na fila. `PENDENTE` nunca
+ * entra direto — quem decide primeiro le com o contexto da transacao.
+ */
+export function podeEntrarNaFila(situacao: SolicitacaoStatus): boolean {
+  return situacao === 'APROVADA';
 }

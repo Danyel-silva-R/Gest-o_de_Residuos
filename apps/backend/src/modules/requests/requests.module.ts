@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import { CommonModule } from '../../common/common.module';
+import { DecisoesController } from './decisoes.controller';
+import { DecisoesService } from './decisoes.service';
 import { LimiteDeSolicitacoes } from './limite-de-solicitacoes';
 import { SolicitacoesController } from './solicitacoes.controller';
 import { SolicitacoesService } from './solicitacoes.service';
@@ -14,7 +16,7 @@ import { SolicitacoesService } from './solicitacoes.service';
  */
 @Module({
   imports: [CommonModule, AuthModule],
-  controllers: [SolicitacoesController],
-  providers: [SolicitacoesService, LimiteDeSolicitacoes],
+  controllers: [SolicitacoesController, DecisoesController],
+  providers: [SolicitacoesService, DecisoesService, LimiteDeSolicitacoes],
 })
 export class RequestsModule {}

@@ -1,4 +1,10 @@
-import { esquemaCriacao, esquemaListagem, errosDeCampo } from './solicitacoes.dto';
+import {
+  errosDeCampo,
+  esquemaAprovacao,
+  esquemaCriacao,
+  esquemaListagem,
+  esquemaRejeicao,
+} from './solicitacoes.dto';
 
 const ORG = '0f0f0f0f-0f0f-4f0f-8f0f-0f0f0f0f0f0f';
 const BAIRRO = '1a1a1a1a-1a1a-4a1a-8a1a-1a1a1a1a1a1a';
@@ -66,6 +72,44 @@ describe('payloads de /citizen/requests', () => {
       bairroId: BAIRRO,
       endereco: { logradouro: 'Rua das Flores', numero: '120' },
       descricao: 'Preciso de um contêiner para entulho de reforma.',
+    });
+  });
+
+  it('rejeitar exige motivo (e aponta o campo)', () => {
+    expect(esquemaRejeicao.safeParse({ motivo: 'Endereco fora da area de coleta.' }).success).toBe(
+      true,
+    );
+    const semMotivo = esquemaRejeicao.safeParse({});
+    expect(semMotivo.success).toBe(false);
+    if (semMotivo.success) {
+      return;
+    }
+    expect(errosDeCampo(semMotivo.error)).toEqual([
+      { field: 'motivo', message: 'motivo obrigatorio' },
+    ]);
+    expect(esquemaRejeicao.safeParse({ motivo: '   ' }).success).toBe(false);
+  });
+
+  it('o motivo da rejeicao ignora campos de estado enviados no corpo', () => {
+    const resultado = esquemaRejeicao.safeParse({
+      motivo: 'Endereco fora da area de coleta.',
+      status: 'APROVADA',
+      organizationId: ORG,
+    });
+    expect(resultado.success).toBe(true);
+    if (!resultado.success) {
+      return;
+    }
+    expect(resultado.data).toEqual({ motivo: 'Endereco fora da area de coleta.' });
+  });
+
+  it('a aprovacao so aceita comentario opcional (o status e do servidor)', () => {
+    expect(esquemaAprovacao.parse({})).toEqual({});
+    expect(esquemaAprovacao.parse({ comentario: 'Vistoria ok.' })).toEqual({
+      comentario: 'Vistoria ok.',
+    });
+    expect(esquemaAprovacao.parse({ comentario: 'Vistoria ok.', status: 'EM_FILA' })).toEqual({
+      comentario: 'Vistoria ok.',
     });
   });
 
