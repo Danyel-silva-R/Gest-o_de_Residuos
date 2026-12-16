@@ -1,3 +1,4 @@
+import { documentPage } from './evidence';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
@@ -7,11 +8,7 @@ const origin = 'http://127.0.0.1:5193';
 const diagnostic = origin + '/dev/api';
 async function capture(page: Page, name: string) {
   await page.evaluate(() => document.fonts.ready);
-  await page.screenshot({
-    fullPage: true,
-    animations: 'disabled',
-    path: '../../docs/frontend/evidence/step-06/msw-' + name + '.png',
-  });
+  await documentPage(page, '../../docs/frontend/evidence/step-06/msw-' + name + '.png');
 }
 test('inicia MSW antes do diagnóstico e mantém as restrições', async ({ page }) => {
   await page.goto(diagnostic);

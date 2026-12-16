@@ -1,29 +1,12 @@
-import { type ReactNode } from 'react';
-import { Button } from '@/shared/ui/primitives/button';
-import { Input, Select } from '@/shared/ui/forms/fields';
-import { EmptyState, ErrorState, LoadingState } from '@/shared/ui/feedback/feedback';
-import type { Collection, Municipality } from './models';
-
-export function Results<T>({
-  items,
-  empty,
-  children,
-}: {
-  items: Collection<T>;
-  empty: string;
-  children: (rows: T[]) => ReactNode;
-}) {
-  if (items === 'loading') return <LoadingState label="Carregando informações…" />;
-  if (items === 'error')
-    return (
-      <ErrorState title="Consulta indisponível" message="Tente consultar novamente mais tarde." />
-    );
-  if (!items.length)
-    return (
-      <EmptyState title={empty} description="Não há informações para exibir nesta consulta." />
-    );
-  return children(items);
-}
+import { Select } from '@/shared/ui/forms/fields';
+import type { Municipality } from './models';
+export {
+  Pages,
+  type Period,
+  PeriodFields,
+  Results,
+  within,
+} from '@/shared/ui/data-display/collection';
 export function LocationFields({
   places,
   city,
@@ -76,40 +59,6 @@ export function LocationFields({
     </>
   );
 }
-export type Period = { from: string; to: string };
-export function PeriodFields({
-  period,
-  onChange,
-}: {
-  period: Period;
-  onChange: (value: Period) => void;
-}) {
-  return (
-    <>
-      <Input
-        type="date"
-        label="De"
-        value={period.from}
-        onChange={(e) => onChange({ ...period, from: e.target.value })}
-      />
-      <Input
-        type="date"
-        label="Até"
-        value={period.to}
-        error={
-          period.to && period.to < period.from
-            ? 'A data final deve ser igual ou posterior à inicial.'
-            : undefined
-        }
-        onChange={(e) => onChange({ ...period, to: e.target.value })}
-      />
-    </>
-  );
-}
-export function within(date: string | undefined, { from, to }: Period) {
-  if (!from && !to) return true;
-  return !!date && (!from || date >= from) && (!to || date <= to);
-}
 export function Facts({ fields }: { fields: Record<string, string | undefined> }) {
   return (
     <dl className="cp-facts">
@@ -122,29 +71,5 @@ export function Facts({ fields }: { fields: Record<string, string | undefined> }
           </div>
         ))}
     </dl>
-  );
-}
-export function Pages({
-  page,
-  count,
-  change,
-}: {
-  page: number;
-  count: number;
-  change: (index: number) => void;
-}) {
-  if (count < 2) return null;
-  return (
-    <nav aria-label="Páginas de solicitações" className="cp-row">
-      <Button variant="outline" disabled={!page} onClick={() => change(page - 1)}>
-        Anterior
-      </Button>
-      <span role="status">
-        Página {page + 1} de {count}
-      </span>
-      <Button variant="outline" disabled={page + 1 >= count} onClick={() => change(page + 1)}>
-        Próxima
-      </Button>
-    </nav>
   );
 }

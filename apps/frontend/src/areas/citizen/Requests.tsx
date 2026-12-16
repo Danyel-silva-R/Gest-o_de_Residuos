@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { CalendarClock, Check, Clock3 } from 'lucide-react';
 import { PageHeader } from '@/app/layouts/PageFrame';
-import { Badge, Card } from '@/shared/ui/data-display/display';
+import { Card } from '@/shared/ui/data-display/display';
 import { Input, Select } from '@/shared/ui/forms/fields';
 import { Alert, EmptyState, LoadingState } from '@/shared/ui/feedback/feedback';
 import { AlertDialog, Dialog } from '@/shared/ui/overlays/overlays';
@@ -16,24 +16,8 @@ import {
   dateLabel,
 } from './models';
 
-export const situations = [
-  ['Pendente', 'Aguardando análise', 'warning'],
-  ['Aprovada', 'Solicitação aprovada', 'success'],
-  ['Rejeitada', 'Solicitação não aprovada', 'destructive'],
-  ['Em fila', 'Aguardando disponibilidade', 'information'],
-  ['Agendada', 'Atendimento programado', 'information'],
-  ['Em atendimento', 'Serviço em execução', 'purple'],
-  ['Concluída', 'Atendimento encerrado', 'success'],
-  ['Cancelada', 'Solicitação cancelada', 'neutral'],
-] as const;
-export function RequestStatusBadge({ status }: { status?: string }) {
-  const state = situations.find(([value]) => value === status);
-  return (
-    <Badge variant={state?.[2] ?? 'neutral'} title={state?.[1]}>
-      {state?.[0] ?? 'Situação não informada'}
-    </Badge>
-  );
-}
+import { RequestStatusBadge, situations } from '@/shared/requests/status';
+export { RequestStatusBadge, situations };
 export function RequestCard({ item, open }: { item: ServiceRequest; open: (id: string) => void }) {
   return (
     <Card className="cp-stack">

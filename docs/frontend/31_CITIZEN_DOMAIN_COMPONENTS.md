@@ -26,3 +26,7 @@ Datas usadas em filtros são textos locais no formato AAAA-MM-DD. dateLabel exib
 - Schedule agrupa CleaningScheduleCard por data. O texto de orientação só aparece quando fornecido. AvailabilityCard representa serviço disponível, limitado, temporariamente indisponível ou sem informação. CitizenProfile é somente leitura.
 
 Os testes usam os mesmos exemplos do catálogo. Os dados sintéticos ficam fora do diretório src e nenhuma configuração de cobertura foi alterada.
+
+## Compartilhamento na etapa 09.1
+
+O [inventário de extrações](37_ADMINISTRATIVE_COMPONENTS.md) registra a origem comum de RequestStatusBadge, Results, PeriodFields, Pages e utilitários. Os imports anteriores continuam válidos.

@@ -1,3 +1,4 @@
+import { documentPage } from './evidence';
 import AxeBuilder from '@axe-core/playwright';
 import { type Locator, type Page, expect, test } from '@playwright/test';
 const server = 'http://127.0.0.1:6006';
@@ -27,11 +28,7 @@ async function show(page: Page, id: string, mode = 'light', scale = 100) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 }
 async function capture(page: Page, name: string) {
-  await page.screenshot({
-    path: '../../docs/frontend/evidence/step-04/' + name + '.png',
-    fullPage: true,
-    animations: 'disabled',
-  });
+  await documentPage(page, '../../docs/frontend/evidence/step-04/' + name + '.png');
 }
 async function contrast(
   item: Locator,

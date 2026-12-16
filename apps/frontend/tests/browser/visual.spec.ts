@@ -1,4 +1,5 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { documentPage } from './evidence';
+import { readFileSync, readdirSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { type Page, expect, test } from '@playwright/test';
 
@@ -6,12 +7,7 @@ const path = '/dev/design-system';
 const preview = 'http://127.0.0.1:5192';
 const capture = async (page: Page, name: string, fullPage = true) => {
   const path = '../../docs/frontend/evidence/step-03/' + name + '.png';
-  if (existsSync(path)) return;
-  await page.screenshot({
-    path,
-    fullPage,
-    animations: 'disabled',
-  });
+  await documentPage(page, path, fullPage);
 };
 async function open(page: Page) {
   await page.goto(path);

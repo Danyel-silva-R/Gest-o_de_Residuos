@@ -30,3 +30,7 @@ A origem não contém prefixo. [GET /health](../audit/02_API_CONTRACTS.md) é o 
 ## Portal do cidadão
 
 O [módulo de apresentação](29_CITIZEN_PORTAL_ARCHITECTURE.md) é montado apenas no catálogo e nos testes. A aplicação mantém o bloqueio e não importa as telas privadas.
+
+## Secretaria municipal
+
+O [ambiente de análise e fila](35_SECRETARIAT_REQUESTS_ARCHITECTURE.md) usa MunicipalLayout com navegação em memória no catálogo. O roteador da aplicação permanece bloqueado.

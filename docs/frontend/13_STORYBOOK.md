@@ -36,3 +36,7 @@ A categoria Auth contém [fluxos e estados](25_AUTH_USER_FLOWS.md) isolados em m
 ## Citizen
 
 Abra Citizen → Fluxo Completo para simular um pedido sem transmissão. Os [fluxos do cidadão](30_CITIZEN_USER_FLOWS.md) usam municípios fictícios e os dados são descartados ao recarregar. O roteiro não depende do MSW.
+
+## Secretaria
+
+Abra Secretaria → Fluxo De Analise ou Fluxo Da Fila para seguir os [roteiros operacionais](36_SECRETARIAT_USER_FLOWS.md). Os exemplos não dependem de credenciais, API ou MSW.

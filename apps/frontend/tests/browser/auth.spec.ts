@@ -1,3 +1,4 @@
+import { documentPage } from './evidence';
 import AxeBuilder from '@axe-core/playwright';
 import { type Page, expect, test } from '@playwright/test';
 
@@ -6,7 +7,7 @@ const widths = [320, 390, 768, 1024, 1440, 1920];
 const evidence = '../../docs/frontend/evidence/step-07-1/';
 async function capture(page: Page, file: string) {
   await page.evaluate(() => document.fonts.ready);
-  await page.screenshot({ fullPage: true, animations: 'disabled', path: evidence + file + '.png' });
+  await documentPage(page, evidence + file + '.png');
 }
 async function audit(page: Page) {
   const result = await new AxeBuilder({ page }).analyze();

@@ -1,3 +1,4 @@
+import { documentPage } from './evidence';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
@@ -18,11 +19,7 @@ async function story(page: Page, name: string, theme = 'light', scale = 100) {
   await page.evaluate(() => document.fonts.ready);
 }
 async function snap(page: Page, name: string) {
-  await page.screenshot({
-    fullPage: true,
-    animations: 'disabled',
-    path: '../../docs/frontend/evidence/step-08-1/demo-' + name + '.png',
-  });
+  await documentPage(page, '../../docs/frontend/evidence/step-08-1/demo-' + name + '.png');
 }
 async function fit(page: Page, width: number) {
   await page.setViewportSize({ width, height: width < 768 ? 844 : 1024 });

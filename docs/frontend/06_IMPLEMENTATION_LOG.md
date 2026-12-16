@@ -65,3 +65,9 @@ Os oito comandos passaram com 70 testes Vitest, 36 Playwright e 72 stories. Cons
 Implementadas oito [interfaces de apresentação](29_CITIZEN_PORTAL_ARCHITECTURE.md) em navegação de demonstração no Storybook. Há [fluxo de revisão](30_CITIZEN_USER_FLOWS.md), filtros, cronograma, linha do tempo, ações e perfil de leitura. As [regras municipais](32_CITIZEN_BUSINESS_RULES.md) permanecem sujeitas à validação do servidor.
 
 Os oito comandos foram aprovados. A [validação](34_CITIZEN_UI_VALIDATION.md) registra 86 testes Vitest, 48 Playwright, 96 stories e 29 imagens de demonstração. As rotas públicas e o back-end não foram alterados. Integração e Secretaria aguardam aprovação.
+
+## Etapa 09.1 · Secretaria e fila · 15/12/2026
+
+Implementadas nove [interfaces municipais](35_SECRETARIAT_REQUESTS_ARCHITECTURE.md) com MunicipalLayout e demonstrações em memória. A [tabela e os componentes comuns](37_ADMINISTRATIVE_COMPONENTS.md) preservam a ordem da fila. A geração documental passou a exigir npm run evidence. A suíte normal verifica a integridade das imagens.
+
+A [validação](40_SECRETARIAT_UI_VALIDATION.md) aprovou 106 testes Vitest, 62 Playwright e os dois builds. Há 119 stories e 30 novas imagens. Permanecem os [contratos pendentes](39_SECRETARIAT_INTEGRATION_PENDING.md). A etapa 10.1 aguarda aprovação.

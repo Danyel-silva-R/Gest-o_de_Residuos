@@ -50,8 +50,4 @@ export type Draft = Record<
   | 'notes',
   string
 >;
-export type Collection<T> = T[] | 'loading' | 'error';
-export function dateLabel(iso: string) {
-  const [year, month, day] = iso.split('-');
-  return [day, month, year].join('/');
-}
+export { type Collection, dateLabel } from '@/shared/ui/data-display/collection';

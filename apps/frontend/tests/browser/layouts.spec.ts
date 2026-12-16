@@ -1,3 +1,4 @@
+import { documentPage } from './evidence';
 import AxeBuilder from '@axe-core/playwright';
 import { type Page, expect, test } from '@playwright/test';
 
@@ -44,11 +45,7 @@ async function fit(page: Page, label: string) {
 }
 async function capture(page: Page, name: string) {
   await page.mouse.move(0, 0);
-  await page.screenshot({
-    path: '../../docs/frontend/evidence/step-05/' + name + '.png',
-    fullPage: true,
-    animations: 'disabled',
-  });
+  await documentPage(page, '../../docs/frontend/evidence/step-05/' + name + '.png');
 }
 for (const area of ['public', 'citizen', 'municipal', 'platform']) {
   test('layout ' + area + ' em seis larguras', async ({ page }) => {

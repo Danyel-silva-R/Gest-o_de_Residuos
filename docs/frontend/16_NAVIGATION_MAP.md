@@ -35,3 +35,7 @@ Os dois ambientes administrativos oferecem Perfil no cabeçalho. Na prévia, a e
 ## Integração futura
 
 Vincular os destinos aos caminhos somente quando houver escopo funcional aprovado. O futuro contexto de autenticação deve estabelecer identidade, o contexto de organização deve validar o município e as permissões devem limitar navegação e operações. Cada acesso a dados exige validação de servidor. Visibilidade e seleção de itens são exclusivamente apresentação.
+
+## Consultas municipais
+
+Os [caminhos de apresentação](36_SECRETARIAT_USER_FLOWS.md) mantêm Visão geral, Solicitações e Fila na seção principal. As cinco consultas auxiliares usam navegação local dentro de Solicitações. Nenhuma foi adicionada à aplicação.

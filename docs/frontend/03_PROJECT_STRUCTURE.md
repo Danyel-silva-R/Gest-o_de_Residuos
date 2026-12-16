@@ -6,6 +6,9 @@ Todos os caminhos abaixo são relativos a apps/frontend.
 |---|---|
 | index.html, src/main.tsx | Documento pt-BR, raiz e inicialização |
 | src/shared/api e src/shared/query | Transporte, saúde e políticas de cache |
+| src/areas/secretaria e stories/secretaria | Telas administrativas e composição isolada com fixtures no catálogo |
+| src/shared/requests e src/shared/ui/data-display | Situações comuns, coleções e tabela configurável |
+| tests/browser/evidence.ts e preserve.ts | Geração explícita de imagens e verificação de integridade |
 | src/mocks | Simulações para desenvolvimento e testes |
 | src/areas/dev/ApiDiagnostic.tsx e HealthPanel.tsx | Consulta e apresentação do diagnóstico |
 | src/app/providers/AppProviders.tsx | Composição de provedores e tratamento de falhas |

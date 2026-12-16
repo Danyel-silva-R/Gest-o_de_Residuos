@@ -1,5 +1,6 @@
 import { defineConfig } from '@playwright/test';
 export default defineConfig({
+  globalSetup: './tests/browser/preserve.ts',
   testDir: './tests/browser',
   workers: 1,
   updateSnapshots: 'none',

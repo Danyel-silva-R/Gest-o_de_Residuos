@@ -45,3 +45,7 @@ import { Dialog } from '@/shared/ui/overlays/overlays'
 ```
 
 Consulte stories/*.stories.tsx para usos controlados, erros, conteúdo extenso e exemplos isolados. Veja também as [convenções](12_COMPONENT_GUIDELINES.md).
+
+## Tabelas e coleções
+
+A [extensão administrativa](37_ADMINISTRATIVE_COMPONENTS.md) inclui DataTable, Pages, Results e PeriodFields, com ordenação e paginação locais quando aplicáveis.
