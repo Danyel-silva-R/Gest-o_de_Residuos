@@ -58,6 +58,18 @@ export const Erros = {
       { headers: { 'Retry-After': String(retryAfterSegundos) } },
     ),
 
+  /**
+   * Teto de operacoes de um caso de uso (o POST de solicitacoes, D12). Mesma
+   * forma do 429 de login, mas com mensagem propria: nao e tentativa de login.
+   */
+  muitasTentativasNaOperacao: (retryAfterSegundos: number) =>
+    new ErroDeAplicacao(
+      'TooManyRequests',
+      'Muitas solicitacoes em pouco tempo. Tente novamente mais tarde.',
+      429,
+      { headers: { 'Retry-After': String(retryAfterSegundos) } },
+    ),
+
   interno: () =>
     new ErroDeAplicacao('InternalError', 'Erro interno. Tente novamente mais tarde.', 500),
 };

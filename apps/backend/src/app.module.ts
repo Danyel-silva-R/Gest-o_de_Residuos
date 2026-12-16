@@ -5,6 +5,7 @@ import { UsersModule } from './modules/users/users.module';
 import { OrganizationsModule } from './modules/organizations/organizations.module';
 import { MembershipsModule } from './modules/memberships/memberships.module';
 import { LocationsModule } from './modules/locations/locations.module';
+import { RequestsModule } from './modules/requests/requests.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { HealthModule } from './health.module';
 
@@ -16,6 +17,7 @@ import { HealthModule } from './health.module';
     OrganizationsModule,
     MembershipsModule,
     LocationsModule,
+    RequestsModule,
     AuditModule,
     HealthModule,
   ],

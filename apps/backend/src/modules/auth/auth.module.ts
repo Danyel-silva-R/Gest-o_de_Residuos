@@ -70,6 +70,9 @@ import { SessaoService } from './sessao.service';
     { provide: VERIFICADOR_DE_CSRF, useExisting: CsrfService },
     { provide: APP_INTERCEPTOR, useClass: TenantInterceptor },
   ],
-  exports: [SessaoService, CsrfService],
+  // `ARMAZEM_DE_TENTATIVAS` e exportado para o rate limit do POST de
+  // solicitacoes (D12) usar o MESMO contador — uma unica janela em memoria,
+  // nao duas independentes.
+  exports: [SessaoService, CsrfService, ARMAZEM_DE_TENTATIVAS],
 })
 export class AuthModule {}
