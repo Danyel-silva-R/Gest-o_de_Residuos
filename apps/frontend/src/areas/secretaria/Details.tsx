@@ -5,22 +5,7 @@ import { Button } from '@/shared/ui/primitives/button';
 import { AuditTimeline, ReviewDialog } from './Review';
 import type { Decision, MunicipalRequest, Operation, Review, View, Visit } from './models';
 
-function Section({ title, values }: { title: string; values: Record<string, string | undefined> }) {
-  const fields = Object.entries(values).filter(([, v]) => v);
-  return fields.length ? (
-    <section className="sm-box">
-      <h2>{title}</h2>
-      <dl className="sm-values">
-        {fields.map(([k, v]) => (
-          <div key={k}>
-            <dt>{k}</dt>
-            <dd>{v}</dd>
-          </div>
-        ))}
-      </dl>
-    </section>
-  ) : null;
-}
+import { Section } from './Section';
 export function Details({
   item: r,
   municipality,

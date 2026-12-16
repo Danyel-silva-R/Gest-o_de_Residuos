@@ -1,3 +1,5 @@
+import { EquipmentPages } from './EquipmentPages';
+import type { Area, EquipmentData } from '@/areas/secretaria/equipment/models';
 import { useState } from 'react';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router';
 import { MunicipalLayout } from '@/app/layouts/MunicipalLayout';
@@ -8,12 +10,21 @@ import { type Context, type Open, type View, type Visit, titles } from '@/areas/
 import '@/areas/secretaria/secretaria.css';
 
 const root = '/secretaria/municipio-exemplo';
-function Pages({ data }: { data: Context }) {
+const destinations: Record<string, Area> = {
+  conteineres: 'conteineres',
+  manutencao: 'manutencoes',
+  ocorrencias: 'ocorrencias',
+};
+type Props = { data: Context; equipment?: EquipmentData };
+function Pages({ data, equipment }: Props) {
   const navigate = useNavigate();
   const { pathname, state, key } = useLocation();
   const [notice, setNotice] = useState('');
   const view = pathname.split('/').at(-1) ?? '';
-  const active = pathname === root ? 'resumo' : view === 'fila' ? 'fila' : 'solicitacoes';
+  const segment = pathname.slice(root.length + 1).split('/')[0];
+  const module = equipment && Object.entries(destinations).find(([, path]) => path === segment);
+  const active =
+    module?.[0] ?? (pathname === root ? 'resumo' : view === 'fila' ? 'fila' : 'solicitacoes');
   const visit: Visit = (name, status) => {
     setNotice('');
     navigate(
@@ -38,7 +49,10 @@ function Pages({ data }: { data: Context }) {
         }}
         active={active}
         onNavigate={(item) => {
-          if (item.id === 'resumo') {
+          if (equipment && destinations[item.id]) {
+            setNotice('');
+            navigate(root + '/' + destinations[item.id]);
+          } else if (item.id === 'resumo') {
             setNotice('');
             navigate(root);
           } else if (item.id === 'fila' || item.id === 'solicitacoes') visit(item.id);
@@ -47,6 +61,14 @@ function Pages({ data }: { data: Context }) {
       >
         {notice ? (
           <PageHeader title={notice} description="Esta área não faz parte da demonstração." />
+        ) : module && equipment ? (
+          <EquipmentPages
+            key={key}
+            area={module[1]}
+            data={equipment}
+            municipality={data.municipality}
+            root={root}
+          />
         ) : (
           <>
             {active === 'solicitacoes' && (
@@ -110,10 +132,10 @@ function Pages({ data }: { data: Context }) {
     </>
   );
 }
-export function Workspace({ data, path = '' }: { data: Context; path?: string }) {
+export function Workspace({ data, equipment, path = '' }: Props & { path?: string }) {
   return (
     <MemoryRouter initialEntries={[root + path]}>
-      <Pages data={data} />
+      <Pages data={data} equipment={equipment} />
     </MemoryRouter>
   );
 }

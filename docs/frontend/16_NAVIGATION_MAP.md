@@ -39,3 +39,5 @@ Vincular os destinos aos caminhos somente quando houver escopo funcional aprovad
 ## Consultas municipais
 
 Os [caminhos de apresentação](36_SECRETARIAT_USER_FLOWS.md) mantêm Visão geral, Solicitações e Fila na seção principal. As cinco consultas auxiliares usam navegação local dentro de Solicitações. Nenhuma foi adicionada à aplicação.
+
+O [mapa de equipamentos](42_CONTAINER_USER_FLOWS.md) reutiliza os itens Contêineres, Manutenção e Ocorrências. Histórico e restrições são destinos internos do inventário demonstrativo.

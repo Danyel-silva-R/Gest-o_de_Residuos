@@ -1,0 +1,37 @@
+.equipment-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 1px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--border);
+  overflow: hidden;
+}
+.equipment-summary div {
+  background: var(--surface);
+  padding: 0.875rem;
+  min-width: 0;
+}
+.equipment-summary dt {
+  font-size: 0.9rem;
+  color: var(--muted-foreground);
+}
+.equipment-summary dd {
+  font-weight: 650;
+  font-size: 1.3rem;
+}
+.equipment-fields {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+}
+.equipment-fields > * {
+  min-width: 0;
+}
+.equipment-fields :is(input, select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+}
+.equipment-wide {
+  grid-column: 1/-1;
+}

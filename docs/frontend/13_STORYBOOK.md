@@ -40,3 +40,5 @@ Abra Citizen → Fluxo Completo para simular um pedido sem transmissão. Os [flu
 ## Secretaria
 
 Abra Secretaria → Fluxo De Analise ou Fluxo Da Fila para seguir os [roteiros operacionais](36_SECRETARIAT_USER_FLOWS.md). Os exemplos não dependem de credenciais, API ou MSW.
+
+As 31 demonstrações adicionais em Secretaria → Contêineres, Manutenções e Ocorrências compartilham o ambiente municipal. Consulte os [percursos de gestão](42_CONTAINER_USER_FLOWS.md).

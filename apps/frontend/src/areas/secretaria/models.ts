@@ -1,6 +1,13 @@
 import type { Collection } from '@/shared/ui/data-display/collection';
 
-export type AuditEvent = { title: string; date?: string; by?: string; description?: string };
+export type AuditEvent = {
+  title: string;
+  date?: string;
+  by?: string;
+  request?: string;
+  extra?: string;
+  description?: string;
+};
 export type AvailableAction =
   | 'details'
   | 'history'

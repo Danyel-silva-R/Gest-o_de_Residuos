@@ -73,7 +73,7 @@ export function Pages({
   if (count < 2) return null;
   return (
     <nav
-      aria-label="Páginas de solicitações"
+      aria-label="Páginas de resultados"
       className="flex flex-wrap items-center justify-between gap-3"
     >
       <Button variant="outline" disabled={!page} onClick={() => change(page - 1)}>

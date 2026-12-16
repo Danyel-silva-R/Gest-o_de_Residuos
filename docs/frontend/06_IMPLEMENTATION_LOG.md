@@ -71,3 +71,9 @@ Os oito comandos foram aprovados. A [validação](34_CITIZEN_UI_VALIDATION.md) r
 Implementadas nove [interfaces municipais](35_SECRETARIAT_REQUESTS_ARCHITECTURE.md) com MunicipalLayout e demonstrações em memória. A [tabela e os componentes comuns](37_ADMINISTRATIVE_COMPONENTS.md) preservam a ordem da fila. A geração documental passou a exigir npm run evidence. A suíte normal verifica a integridade das imagens.
 
 A [validação](40_SECRETARIAT_UI_VALIDATION.md) aprovou 106 testes Vitest, 62 Playwright e os dois builds. Há 119 stories e 30 novas imagens. Permanecem os [contratos pendentes](39_SECRETARIAT_INTEGRATION_PENDING.md). A etapa 10.1 aguarda aprovação.
+
+## Etapa 10.1 · Gestão de contêineres, manutenções e ocorrências
+
+A [composição administrativa](41_CONTAINER_MANAGEMENT_ARCHITECTURE.md) recebeu inventário, cadastro, edição, histórico, restrições e registros operacionais em memória. O catálogo contém 150 stories. Nenhuma dependência foi adicionada. As áreas privadas permanecem bloqueadas e a [integração](45_CONTAINER_INTEGRATION_PENDING.md) continua pendente.
+
+A [validação](46_CONTAINER_UI_VALIDATION.md) registrou 119 testes Vitest e 80 Playwright aprovados, ambos os builds e 27 novas evidências. A etapa 11.1 aguarda aprovação.

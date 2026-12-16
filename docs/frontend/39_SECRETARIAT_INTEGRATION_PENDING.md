@@ -13,4 +13,4 @@ O único contrato confirmado permanece GET /health. A área não utiliza Fetch, 
 
 A futura autorização de Tucuruí, Breu Branco e outros municípios deve ocorrer no servidor. Aplicar o [isolamento de cache](22_QUERY_AND_CACHE.md) ao mudar de contexto e revisar a [política de sessão](19_API_INFRASTRUCTURE.md) com o back-end. Não há proposta de novos caminhos HTTP ou formatos de DTO nesta etapa.
 
-A gestão de contêineres e a etapa 10.1 não foram iniciadas.
+A apresentação da [gestão de contêineres](41_CONTAINER_MANAGEMENT_ARCHITECTURE.md) permanece isolada. Consulte os [contratos pendentes](45_CONTAINER_INTEGRATION_PENDING.md).
